@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:ethan_ui/ethan_ui.dart';
 import 'package:flutter/foundation.dart';
+import 'package:flutter/gestures.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
@@ -85,6 +86,30 @@ void main() {
     await expectLater(
       find.byType(MaterialApp),
       matchesGoldenFile('../screenshots/portfolio-ranked.png'),
+    );
+  });
+
+  testWidgets('hovering a row highlights its line on the chart', (
+    tester,
+  ) async {
+    await _launchApp(tester, savedCities: _scenarioCities, windowHeight: 960);
+
+    final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+    await mouse.addPointer(location: Offset.zero);
+    addTearDown(mouse.removePointer);
+    await mouse.moveTo(
+      tester.getCenter(
+        find.descendant(
+          of: find.byType(EListRow),
+          matching: find.text('Seattle'),
+        ),
+      ),
+    );
+    await tester.pump();
+
+    await expectLater(
+      find.byType(MaterialApp),
+      matchesGoldenFile('../screenshots/hover-highlight.png'),
     );
   });
 
@@ -209,18 +234,29 @@ Future<http.Response> _scenarioResponse(http.Request request) async {
     return http.Response(_scenarioFile('search_portland.json'), 200);
   }
   if (url.host == 'archive-api.open-meteo.com') {
-    return http.Response(_scenarioFile('history_chicago.json'), 200);
+    return http.Response(
+      url.queryParameters.containsKey('hourly')
+          ? _scenarioFile('year_feels_like_${_slugOf(url)}.json')
+          : _scenarioFile('history_chicago.json'),
+      200,
+    );
   }
-  final City city = _scenarioCities.firstWhere(
-    (scenarioCity) =>
-        '${scenarioCity.latitude}' == url.queryParameters['latitude'],
-  );
-  final String slug = city.name.toLowerCase().replaceAll(' ', '_');
+  final String slug = _slugOf(url);
   final String kind = url.queryParameters.containsKey('past_days')
       ? 'trend'
       : 'forecast';
   return http.Response(_scenarioFile('${kind}_$slug.json'), 200);
 }
+
+/// The scenario city a request is for, as it is named in the fixture files.
+String _slugOf(Uri url) => _scenarioCities
+    .firstWhere(
+      (scenarioCity) =>
+          '${scenarioCity.latitude}' == url.queryParameters['latitude'],
+    )
+    .name
+    .toLowerCase()
+    .replaceAll(' ', '_');
 
 String _scenarioFile(String filename) =>
     File('test/readme_scenario/$filename').readAsStringSync();

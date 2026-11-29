@@ -10,7 +10,11 @@ Weather keeps a portfolio of cities and ranks them by how pleasant their weather
 
 **The chart** plots each city's *feels-like* temperature (air temperature adjusted for humidity, wind, and sun) hour by hour, past 7 days through next 7. The current city is the gold line. Striped swells on a line mark rain, or snow in white, and a wider swell is heavier. The background is green where it feels good (70-80° from 10am to 8pm, 55-70° at night), shading to blue when cold and red when hot.
 
-**The score** is how far each city strays from that green zone: every 10 minutes outside the zone adds 1 point per degree, summed over the 14 days. Lower is better, and cities are listed best first. The other columns show the numbers behind it: feels-like now, 14-day rain, average daytime (10am-8pm) and overnight (8pm-10am) temperatures, and hours of daylight that are sunny, cloudy, or rainy.
+**The score** is how far each city strays from that green zone: every 10 minutes outside the zone adds 1 point per degree, summed. The **14d** score covers the past 7 days through the next 7, and cities are listed best first by it. The **1y** score is the same measure over the past 365 days, so it shows how a city usually feels rather than how this fortnight looks; it is worked out once a day per city and kept on the device. Both are shown in thousands of points, rounded down. Lower is better for both. The other columns, grouped in the header, show the numbers behind it: *Conditions* (feels-like now and 14-day rain), *Avg temp* (daytime 10am-8pm and overnight 8pm-10am), and *Daylight hrs* (hours that are sunny, cloudy, or rainy).
+
+Hover a row to pick out its line: that city's line gets thicker and the others fade.
+
+![Hovering the Seattle row](screenshots/hover-highlight.png)
 
 ### Add a city
 

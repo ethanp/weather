@@ -9,6 +9,8 @@ import '../model/city.dart';
 import '../model/city_forecast.dart';
 import '../model/comfort_period.dart';
 import '../providers/weather_providers.dart';
+import 'comfort_period_color.dart';
+import 'precipitation_swells_on_line.dart';
 
 /// Feels-like temperature of every saved city, past 7 days through next 7,
 /// one line per city.
@@ -19,14 +21,24 @@ import '../providers/weather_providers.dart';
 ///
 /// [cities] lists the current city first. Its line is the only gold one and
 /// is drawn fatter than the rest.
-class const FeelsLikePortfolioChart({required final List<City> cities})
-    extends ConsumerWidget {
+///
+/// While [highlightedCity] is set (the pointer is over its row), its line is
+/// drawn thicker and every other city fades.
+class const FeelsLikePortfolioChart({
+  required final List<City> cities,
+  final City? highlightedCity,
+}) extends ConsumerWidget {
   static const _chartHeight = 220.0;
   static const _leftPadding = 40.0;
 
   static const _currentCityColor = EColors.warning;
   static const _currentCityStrokeWidth = 2.8;
   static const _otherCityStrokeWidth = 1.2;
+  static const _highlightedExtraStrokeWidth = 1.8;
+
+  /// How much of a city's line, swells, dot and legend entry shows while
+  /// another city is highlighted.
+  static const _fadedOpacity = 0.2;
 
   /// Gold is the current city's alone and white is snow's, so no other
   /// city line may use either.
@@ -87,6 +99,10 @@ class const FeelsLikePortfolioChart({required final List<City> cities})
         .map((reading) => reading.time)
         .reduce((latest, time) => time.isAfter(latest) ? time : latest);
     final cityList = trendsByCity.keys.toList();
+    double opacityOfCityAt(int index) =>
+        highlightedCity == null || cityList[index] == highlightedCity
+        ? 1
+        : _fadedOpacity;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -97,6 +113,7 @@ class const FeelsLikePortfolioChart({required final List<City> cities})
                 cityList[index],
                 trendsByCity[cityList[index]]!,
                 index,
+                dimmed: opacityOfCityAt(index) < 1,
               ),
           ],
         ),
@@ -129,10 +146,15 @@ class const FeelsLikePortfolioChart({required final List<City> cities})
                       for (var index = 0; index < cityList.length; index++)
                         EChartSeries.line(
                           id: cityList[index].name,
-                          color: _colorOfCityAt(index),
-                          strokeWidth: index == 0
-                              ? _currentCityStrokeWidth
-                              : _otherCityStrokeWidth,
+                          color: _colorOfCityAt(index)
+                              .withValues(alpha: opacityOfCityAt(index)),
+                          strokeWidth:
+                              (index == 0
+                                  ? _currentCityStrokeWidth
+                                  : _otherCityStrokeWidth) +
+                              (cityList[index] == highlightedCity
+                                  ? _highlightedExtraStrokeWidth
+                                  : 0),
                           points: [
                             for (final reading
                                 in trendsByCity[cityList[index]]!.readings)
@@ -150,16 +172,18 @@ class const FeelsLikePortfolioChart({required final List<City> cities})
                     leftPadding: _leftPadding,
                     annotations: [
                       for (var index = 0; index < cityList.length; index++)
-                        for (final kind in _PrecipitationKind.values)
-                          _PrecipitationSwellsOnLine(
+                        for (final kind in PrecipitationKind.values)
+                          PrecipitationSwellsOnLine(
                             kind: kind,
                             readings: trendsByCity[cityList[index]]!.readings,
                             cityColor: _colorOfCityAt(index),
+                            opacity: opacityOfCityAt(index),
                           ),
                       for (var index = 0; index < cityList.length; index++)
                         _CityNowDot(
                           readingNow: trendsByCity[cityList[index]]!.readingNow,
                           color: _colorOfCityAt(index),
+                          opacity: opacityOfCityAt(index),
                         ),
                     ],
                   ),
@@ -205,10 +229,16 @@ class const FeelsLikePortfolioChart({required final List<City> cities})
     );
   }
 
-  EChartLegendEntry _legendEntry(City city, CityTrend trend, int index) {
+  EChartLegendEntry _legendEntry(
+    City city,
+    CityTrend trend,
+    int index, {
+    required bool dimmed,
+  }) {
     final Color color = _colorOfCityAt(index);
     final HourlyTrendReading feelsLikeNow = trend.readingNow;
     return EChartLegendEntry(
+      dimmed: dimmed,
       swatch: Container(
         width: 10,
         height: 10,
@@ -249,126 +279,12 @@ class const FeelsLikePortfolioChart({required final List<City> cities})
   }
 }
 
-enum _PrecipitationKind({
-  required final Color? fixedColor,
-  required final double minMarkedInchesPerHour,
-  required final double fullWidthInchesPerHour,
-}) {
-  /// Drawn in the city's own line color. Drizzle under 0.01 in/hr is too light
-  /// to mark.
-  rain(
-    fixedColor: null,
-    minMarkedInchesPerHour: 0.01,
-    fullWidthInchesPerHour: 0.15,
-  ),
-
-  /// Snow is ice-white whatever the city. Depth, not liquid equivalent, so the
-  /// scale is wider: 0.5 in/hr of new snow is a heavy fall.
-  snow(
-    fixedColor: Color(0xFFDCEBFF),
-    minMarkedInchesPerHour: 0.05,
-    fullWidthInchesPerHour: 0.5,
-  );
-
-  /// Inches per hour of this kind falling in [reading]. Hours that are
-  /// snowing count as snow, not rain, so one hour never draws both swells.
-  double inchesIn(HourlyTrendReading reading) {
-    final bool isSnowing =
-        reading.snowfallInches >=
-        _PrecipitationKind.snow.minMarkedInchesPerHour;
-    return switch (this) {
-      rain => isSnowing ? 0 : reading.precipitationInches,
-      snow => reading.snowfallInches,
-    };
-  }
-}
-
-/// Thickens a city's line into a diagonally striped swell wherever [kind]
-/// falls: wider for a heavier hourly rate, tapering to nothing at the edges
-/// of each stretch.
-class _PrecipitationSwellsOnLine({
-  required final _PrecipitationKind kind,
-  required final List<HourlyTrendReading> readings,
-  required final Color cityColor,
-}) extends EChartAnnotation {
-  static const _minHalfWidth = 2.5;
-  static const _maxHalfWidth = 9.0;
-  static const _stripeSpacing = 4.0;
-
-  Color get _swellColor => kind.fixedColor ?? cityColor;
-
-  @override
-  void paint(Canvas canvas, EChartPlot plot) {
-    var runStart = 0;
-    while (runStart < readings.length) {
-      if (!_isMarked(runStart)) {
-        runStart++;
-        continue;
-      }
-      var runEnd = runStart;
-      while (runEnd + 1 < readings.length && _isMarked(runEnd + 1)) {
-        runEnd++;
-      }
-      _paintSwell(canvas, plot, runStart, runEnd);
-      runStart = runEnd + 1;
-    }
-  }
-
-  bool _isMarked(int index) =>
-      kind.inchesIn(readings[index]) >= kind.minMarkedInchesPerHour;
-
-  void _paintSwell(Canvas canvas, EChartPlot plot, int runStart, int runEnd) {
-    final int firstIndex = math.max(runStart - 1, 0);
-    final int lastIndex = math.min(runEnd + 1, readings.length - 1);
-    final upperEdge = <Offset>[];
-    final lowerEdge = <Offset>[];
-    for (var index = firstIndex; index <= lastIndex; index++) {
-      final double halfWidth = _isMarked(index) ? _halfWidthAt(index) : 0;
-      final double x = plot.xForDate(readings[index].time);
-      final double y = plot.yForValue(readings[index].feelsLikeTemperature);
-      upperEdge.add(Offset(x, y - halfWidth));
-      lowerEdge.add(Offset(x, y + halfWidth));
-    }
-    final swell = Path()
-      ..addPolygon([...upperEdge, ...lowerEdge.reversed], true);
-    canvas.drawPath(
-      swell,
-      Paint()..color = _swellColor.withValues(alpha: 0.22),
-    );
-    canvas.save();
-    canvas.clipPath(swell);
-    final Rect bounds = swell.getBounds();
-    final stripePaint = Paint()
-      ..color = _swellColor.withValues(alpha: 0.9)
-      ..strokeWidth = 1;
-    for (
-      double x = bounds.left - bounds.height;
-      x < bounds.right;
-      x += _stripeSpacing
-    ) {
-      canvas.drawLine(
-        Offset(x, bounds.bottom),
-        Offset(x + bounds.height, bounds.top),
-        stripePaint,
-      );
-    }
-    canvas.restore();
-  }
-
-  double _halfWidthAt(int index) {
-    final double heaviness = math.min(
-      kind.inchesIn(readings[index]) / kind.fullWidthInchesPerHour,
-      1,
-    );
-    return _minHalfWidth + (_maxHalfWidth - _minHalfWidth) * heaviness;
-  }
-}
-
 /// A dot on a city's line at the reading nearest the time it is there now,
 /// ringed in the panel's dark so it reads over any tint.
 class _CityNowDot({
   required final HourlyTrendReading readingNow,
   required final Color color,
+  required final double opacity,
 }) extends EChartAnnotation {
   static const _radius = 4.5;
 
@@ -381,39 +297,26 @@ class _CityNowDot({
     canvas.drawCircle(
       center,
       _radius + 1.5,
-      Paint()..color = EColors.background,
+      Paint()..color = EColors.background.withValues(alpha: opacity),
     );
-    canvas.drawCircle(center, _radius, Paint()..color = color);
+    canvas.drawCircle(
+      center,
+      _radius,
+      Paint()..color = color.withValues(alpha: opacity),
+    );
   }
 }
 
-/// How the backdrop tints around a [ComfortPeriod]'s zone: white at 0°, blue
-/// at 40°, green within the zone, red 20° over it.
-///
-/// White and blue sit at the same temperatures in both periods, so where the
-/// day and night tints cross-fade the cold end is identical in both. Anchors
-/// that moved with the zone left a grey smear there, from white fading into
-/// blue.
+/// The backdrop gradient for a [ComfortPeriod]: its [ComfortPeriodColor]s,
+/// translucent so the lines show through.
 extension _ComfortPeriodTint on ComfortPeriod {
   static const _tintAlpha = 0.32;
   static const _gradientSampleDegrees = 1.0;
-  static const _whiteDegrees = 0.0;
-  static const _blueDegrees = 40.0;
-  static const _redDegreesAboveBand = 20.0;
-
-  List<_TintAnchor> get _anchors => [
-    const _TintAnchor(degrees: _whiteDegrees, color: Color(0xFFFFFFFF)),
-    const _TintAnchor(degrees: _blueDegrees, color: Color(0xFF3B82F6)),
-    _TintAnchor(degrees: low, color: EColors.success),
-    _TintAnchor(degrees: high, color: EColors.success),
-    _TintAnchor(degrees: high + _redDegreesAboveBand, color: EColors.danger),
-  ];
 
   /// Warm at the top of the plot, cold at the bottom, matching [valueScale].
   LinearGradient gradientFor(EChartValueScale valueScale) {
     final double scaleMin = valueScale.min;
     final double scaleMax = valueScale.max;
-    final anchors = _anchors;
     final sampledDegrees = [
       for (
         var degrees = scaleMin;
@@ -426,32 +329,13 @@ extension _ComfortPeriodTint on ComfortPeriod {
     return LinearGradient(
       begin: Alignment.bottomCenter,
       end: Alignment.topCenter,
-      colors: sampledDegrees.mapL((degrees) => _tintAt(degrees, anchors)),
+      colors: sampledDegrees.mapL(
+        (degrees) => colorOf(degrees).withValues(alpha: _tintAlpha),
+      ),
       stops: sampledDegrees.mapL(
         (degrees) => (degrees - scaleMin) / (scaleMax - scaleMin),
       ),
     );
-  }
-
-  /// Blends between the two anchors around [degrees]; beyond the first or
-  /// last anchor the tint stays at that anchor's color.
-  static Color _tintAt(double degrees, List<_TintAnchor> anchors) {
-    if (degrees <= anchors.first.degrees) {
-      return anchors.first.color.withValues(alpha: _tintAlpha);
-    }
-    for (var index = 1; index < anchors.length; index++) {
-      final warmer = anchors[index];
-      if (degrees > warmer.degrees) continue;
-      final cooler = anchors[index - 1];
-      final double blend =
-          (degrees - cooler.degrees) / (warmer.degrees - cooler.degrees);
-      return Color.lerp(
-        cooler.color,
-        warmer.color,
-        blend,
-      )!.withValues(alpha: _tintAlpha);
-    }
-    return anchors.last.color.withValues(alpha: _tintAlpha);
   }
 }
 
@@ -523,8 +407,3 @@ class _TimeOfDayFade({
     };
   }
 }
-
-class const _TintAnchor({
-  required final double degrees,
-  required final Color color,
-});

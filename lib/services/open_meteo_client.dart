@@ -5,6 +5,7 @@ import 'package:intl/intl.dart';
 
 import '../model/city.dart';
 import '../model/city_forecast.dart';
+import '../model/discomfort_score.dart';
 
 /// Open-Meteo (https://open-meteo.com): free for non-commercial use, no API
 /// key. Data is CC BY 4.0, so the app credits Open-Meteo.
@@ -114,6 +115,37 @@ class OpenMeteoClient({
       utcOffsetSeconds: utcOffsetSeconds,
       fetchedAtUtc: now().toUtc(),
     );
+  }
+
+  /// Hourly feels-like temperatures from [firstDay] through [lastDay], on the
+  /// city's own clock (ERA5 reanalysis, which lags real time by a few days).
+  /// Hours the archive has not filled in yet are left out.
+  Future<List<ArchivedFeelsLike>> fetchArchivedFeelsLike(
+    City city, {
+    required DateTime firstDay,
+    required DateTime lastDay,
+  }) async {
+    final archiveJson = await _getJson(
+      Uri.https('archive-api.open-meteo.com', '/v1/archive', {
+        'latitude': '${city.latitude}',
+        'longitude': '${city.longitude}',
+        'start_date': _apiDate.format(firstDay),
+        'end_date': _apiDate.format(lastDay),
+        'hourly': 'apparent_temperature',
+        ..._usUnits,
+      }),
+    );
+    final hourlyJson = archiveJson['hourly'] as Map<String, dynamic>;
+    final times = hourlyJson['time'] as List;
+    final feelsLike = hourlyJson['apparent_temperature'] as List;
+    return [
+      for (var index = 0; index < times.length; index++)
+        if (feelsLike[index] != null)
+          ArchivedFeelsLike(
+            time: DateTime.parse(times[index] as String),
+            feelsLikeTemperature: (feelsLike[index] as num).toDouble(),
+          ),
+    ];
   }
 
   /// Daily highs, lows and precipitation from [firstDay] through [lastDay]

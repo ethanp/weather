@@ -4,7 +4,9 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../model/city.dart';
 import '../model/city_forecast.dart';
+import '../model/discomfort_score.dart';
 import '../services/open_meteo_client.dart';
+import '../services/past_year_score_cache.dart';
 import '../services/saved_cities_store.dart';
 
 final openMeteoClientProvider = Provider<OpenMeteoClient>(
@@ -97,3 +99,30 @@ final cityFeelsLikeTrendProvider = FutureProvider.autoDispose
           .watch(openMeteoClientProvider)
           .fetchFeelsLikeTrend(city, pastDays: 7, forecastDays: 8),
     );
+
+/// Discomfort score of the past 365 days for [city], ending 3 days ago because
+/// the archive lags real time. Worked out at most once a day per city: the
+/// result is kept on the device (see [PastYearScoreCache]).
+final cityPastYearScoreProvider = FutureProvider.autoDispose
+    .family<double, City>((ref, city) async {
+      final DateTime today = DateTime.now().startOfDay;
+      final pastYearScoreCache = PastYearScoreCache(
+        await SharedPreferences.getInstance(),
+      );
+      final double? cachedScore = pastYearScoreCache.scoreComputedOn(
+        city,
+        today,
+      );
+      if (cachedScore != null) return cachedScore;
+      final DateTime lastDay = today.shiftedByDays(-3);
+      final DateTime firstDay = lastDay.shiftedByDays(-364);
+      final hourlyFeelsLike = await ref
+          .watch(openMeteoClientProvider)
+          .fetchArchivedFeelsLike(city, firstDay: firstDay, lastDay: lastDay);
+      final double score = hourlyFeelsLike.discomfortScore(
+        from: firstDay,
+        until: lastDay.shiftedByDays(1),
+      );
+      await pastYearScoreCache.save(city, today, score);
+      return score;
+    });

@@ -1,6 +1,7 @@
 import 'package:ethan_utils/ethan_utils.dart';
 
 import 'comfort_period.dart';
+import 'discomfort_score.dart';
 
 import 'weather_condition.dart';
 
@@ -193,8 +194,8 @@ class const HourlyTrendReading({
   /// meaningless: two cities' readings with the same [time] are hours apart in
   /// real time. That is the point, since the portfolio chart lines up every
   /// city's day and night.
-  required final DateTime time,
-  required final double feelsLikeTemperature,
+  @override required final DateTime time,
+  @override required final double feelsLikeTemperature,
   required final double temperature,
 
   /// Liquid-equivalent precipitation of any kind.
@@ -208,7 +209,7 @@ class const HourlyTrendReading({
 
   /// Whether the sun is above the horizon, which is not [isDaytime].
   required final bool isSunUp,
-}) {
+}) implements HourlyFeelsLike {
   /// Hourly liquid-equivalent precipitation below this is drizzle too light to
   /// count as rain. Snow counts: this is any precipitation.
   static const _minRainingInches = 0.01;
@@ -286,7 +287,6 @@ class const FortnightSummary({
   required final double discomfortScore,
 }) {
   static const _fortnightHalf = Duration(days: 7);
-  static const _slotMinutes = 10;
 
   /// Summarizes the readings within 7 days either side of [now], a time on
   /// the city's own clock.
@@ -325,49 +325,10 @@ class const FortnightSummary({
       cloudyDaylightHours: dryDaylightHours.length - sunnyHours,
       rainyDaylightHours: (daylightHours.length - dryDaylightHours.length)
           .toDouble(),
-      discomfortScore: _discomfortScore(
-        readings,
-        now.subtract(_fortnightHalf),
-        now.add(_fortnightHalf),
+      discomfortScore: readings.discomfortScore(
+        from: now.subtract(_fortnightHalf),
+        until: now.add(_fortnightHalf),
       ),
     );
-  }
-
-  /// Slots are the 10 minutes from each whole step between consecutive
-  /// [readings] that start in [windowStart] up to [windowEnd]. A slot's
-  /// temperature is the straight line between its two readings, taken at the
-  /// slot's midpoint, which is that line's average over the slot.
-  static double _discomfortScore(
-    List<HourlyTrendReading> readings,
-    DateTime windowStart,
-    DateTime windowEnd,
-  ) {
-    var score = 0.0;
-    for (var index = 0; index + 1 < readings.length; index++) {
-      final HourlyTrendReading before = readings[index];
-      final HourlyTrendReading after = readings[index + 1];
-      final int gapMinutes = after.time.difference(before.time).inMinutes;
-      for (
-        var slotMinute = 0;
-        slotMinute < gapMinutes;
-        slotMinute += _slotMinutes
-      ) {
-        final DateTime slotStart = before.time.add(
-          Duration(minutes: slotMinute),
-        );
-        if (slotStart.isBefore(windowStart) || !slotStart.isBefore(windowEnd)) {
-          continue;
-        }
-        final double fractionToAfter =
-            (slotMinute + _slotMinutes / 2) / gapMinutes;
-        final double slotTemperature =
-            before.feelsLikeTemperature +
-            (after.feelsLikeTemperature - before.feelsLikeTemperature) *
-                fractionToAfter;
-        score += ComfortPeriod.atHour(slotStart.hour)
-            .degreesOutside(slotTemperature);
-      }
-    }
-    return score;
   }
 }

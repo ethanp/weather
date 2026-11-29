@@ -6,6 +6,7 @@ import 'package:http/testing.dart';
 import 'package:weather/model/city.dart';
 import 'package:weather/model/city_forecast.dart';
 import 'package:weather/model/comfort_period.dart';
+import 'package:weather/model/discomfort_score.dart';
 import 'package:weather/model/weather_condition.dart';
 import 'package:weather/services/open_meteo_client.dart';
 
@@ -39,6 +40,38 @@ HourlyTrendReading _constantReading(DateTime time, double feelsLike) =>
     );
 
 void main() {
+  test('archived feels-like is hourly on the city clock', () async {
+    final readings =
+        await _clientRespondingWith('chicago_archived_feels_like.json')
+            .fetchArchivedFeelsLike(
+              _chicago,
+              firstDay: DateTime(2026, 11, 1),
+              lastDay: DateTime(2026, 11, 3),
+            );
+
+    expect(readings, hasLength(3 * 24));
+    expect(readings.first.time, DateTime(2026, 11, 1));
+    expect(readings.last.time, DateTime(2026, 11, 3, 23));
+  });
+
+  test('discomfort score covers only the asked-for window', () {
+    final readings = [
+      for (var hour = 0; hour <= 48; hour++)
+        ArchivedFeelsLike(
+          time: DateTime(2026, 11, 28, hour),
+          feelsLikeTemperature: 90,
+        ),
+    ];
+
+    final double secondDayOnly = readings.discomfortScore(
+      from: DateTime(2026, 11, 29),
+      until: DateTime(2026, 11, 30),
+    );
+
+    // The same day at 90 degrees as in the fortnight test above.
+    expect(secondDayOnly, 60 * 10 + 84 * 20);
+  });
+
   test(
     'discomfort score adds degrees outside the zone for each 10 minutes',
     () {
