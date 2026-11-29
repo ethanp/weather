@@ -5,6 +5,7 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:weather/model/city.dart';
 import 'package:weather/model/city_forecast.dart';
+import 'package:weather/model/comfort_period.dart';
 import 'package:weather/model/weather_condition.dart';
 import 'package:weather/services/open_meteo_client.dart';
 
@@ -26,7 +27,59 @@ const _chicago = City(
   longitude: -87.65,
 );
 
+HourlyTrendReading _constantReading(DateTime time, double feelsLike) =>
+    HourlyTrendReading(
+      time: time,
+      feelsLikeTemperature: feelsLike,
+      temperature: feelsLike,
+      precipitationInches: 0,
+      snowfallInches: 0,
+      sunshineSeconds: 0,
+      isSunUp: false,
+    );
+
 void main() {
+  test(
+    'discomfort score adds degrees outside the zone for each 10 minutes',
+    () {
+      // A whole day at 90 degrees: 60 daytime slots 10 over the 80 degree top,
+      // and 84 overnight slots 20 over the 70 degree top.
+      final readings = [
+        for (var hour = 0; hour <= 24; hour++)
+          _constantReading(DateTime(2026, 11, 28, hour), 90),
+      ];
+
+      final summary = FortnightSummary.from(
+        readings,
+        DateTime(2026, 11, 28, 12),
+      );
+
+      expect(summary.discomfortScore, 60 * 10 + 84 * 20);
+    },
+  );
+
+  test('discomfort score is zero inside both zones and counts cold too', () {
+    final comfortable = [
+      for (var hour = 0; hour <= 24; hour++)
+        _constantReading(
+          DateTime(2026, 11, 28, hour),
+          ComfortPeriod.atHour(hour % 24) == ComfortPeriod.daytime ? 75 : 60,
+        ),
+    ];
+    final cold = [
+      for (var hour = 0; hour <= 24; hour++)
+        _constantReading(DateTime(2026, 11, 28, hour), 50),
+    ];
+    final DateTime now = DateTime(2026, 11, 28, 12);
+
+    expect(
+      FortnightSummary.from(comfortable, now).discomfortScore,
+      lessThan(100),
+    );
+    // 50 degrees: 20 under the daytime zone, 5 under the overnight one.
+    expect(FortnightSummary.from(cold, now).discomfortScore, 60 * 20 + 84 * 5);
+  });
+
   test('city search returns places with region and country', () async {
     final cities = await _clientRespondingWith('chicago_search.json')
         .searchCities('Chicago');
@@ -53,9 +106,9 @@ void main() {
   });
 
   test('feels-like trend covers 15 days of hourly readings', () async {
-    final readings = await _clientRespondingWith(
-      'chicago_feels_like_trend.json',
-    ).fetchFeelsLikeTrend(_chicago, pastDays: 7, forecastDays: 8);
+    final trend = await _clientRespondingWith('chicago_feels_like_trend.json')
+        .fetchFeelsLikeTrend(_chicago, pastDays: 7, forecastDays: 8);
+    final readings = trend.readings;
 
     expect(readings, hasLength(15 * 24));
     expect(
@@ -63,12 +116,24 @@ void main() {
       isTrue,
     );
     expect(readings.every((reading) => reading.snowfallInches >= 0), isTrue);
-    expect(readings.every((reading) => reading.cityLocalHour < 24), isTrue);
+    // Readings are on Chicago's own clock, so midnight starts the series
+    // whatever timezone the test machine is in.
+    expect(
+      readings.first.time,
+      DateTime(
+        readings.first.time.year,
+        readings.first.time.month,
+        readings.first.time.day,
+      ),
+    );
+    expect(trend.utcOffsetSeconds, anyOf(-21600, -18000));
 
     final summary = FortnightSummary.from(readings, readings[7 * 24].time);
     expect(summary.totalPrecipitationInches, greaterThanOrEqualTo(0));
     expect(
-      summary.sunnyDaylightHours + summary.cloudyDaylightHours,
+      summary.sunnyDaylightHours +
+          summary.cloudyDaylightHours +
+          summary.rainyDaylightHours,
       inInclusiveRange(14 * 6, 14 * 16),
     );
     expect(

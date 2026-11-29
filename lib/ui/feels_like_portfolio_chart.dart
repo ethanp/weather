@@ -7,23 +7,34 @@ import 'package:material_ui/material_ui.dart';
 
 import '../model/city.dart';
 import '../model/city_forecast.dart';
+import '../model/comfort_period.dart';
 import '../providers/weather_providers.dart';
 
 /// Feels-like temperature of every saved city, past 7 days through next 7,
-/// one line per city on a shared time axis with a mark at the present.
+/// one line per city.
+///
+/// Each line runs on its own city's wall clock, not the device's, so every
+/// city's 10am to 8pm lines up in the same columns. Because the cities are
+/// hours apart in real time, a dot on each line marks where that city is now.
+///
+/// [cities] lists the current city first. Its line is the only gold one and
+/// is drawn fatter than the rest.
 class const FeelsLikePortfolioChart({required final List<City> cities})
     extends ConsumerWidget {
   static const _chartHeight = 220.0;
   static const _leftPadding = 40.0;
 
-  static const _cityColors = [
-    EColors.accentGlow,
-    EColors.warning,
-    EColors.success,
-    EColors.pending,
-    EColors.danger,
-    EColors.mono,
-  ];
+  static const _currentCityColor = EColors.warning;
+  static const _currentCityStrokeWidth = 2.8;
+  static const _otherCityStrokeWidth = 1.2;
+
+  /// Gold is the current city's alone and white is snow's, so no other
+  /// city line may use either.
+  static const _reservedColors = [_currentCityColor, EColors.mono];
+
+  static Color _colorOfCityAt(int index) => index == 0
+      ? _currentCityColor
+      : EChartSeriesColors.at(index - 1, reserved: _reservedColors);
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -67,16 +78,15 @@ class const FeelsLikePortfolioChart({required final List<City> cities})
     );
   }
 
-  Widget _chart(Map<City, List<HourlyTrendReading>> readingsByCity) {
-    final allReadings = readingsByCity.values.expand((readings) => readings);
+  Widget _chart(Map<City, CityTrend> trendsByCity) {
+    final allReadings = trendsByCity.values.expand((trend) => trend.readings);
     final DateTime start = allReadings
         .map((reading) => reading.time)
         .reduce((earliest, time) => time.isBefore(earliest) ? time : earliest);
     final DateTime end = allReadings
         .map((reading) => reading.time)
         .reduce((latest, time) => time.isAfter(latest) ? time : latest);
-    final DateTime now = DateTime.now();
-    final cityList = readingsByCity.keys.toList();
+    final cityList = trendsByCity.keys.toList();
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -85,9 +95,8 @@ class const FeelsLikePortfolioChart({required final List<City> cities})
             for (var index = 0; index < cityList.length; index++)
               _legendEntry(
                 cityList[index],
-                readingsByCity[cityList[index]]!,
+                trendsByCity[cityList[index]]!,
                 index,
-                now,
               ),
           ],
         ),
@@ -113,19 +122,20 @@ class const FeelsLikePortfolioChart({required final List<City> cities})
                       plot.right,
                       plot.bottom,
                     ),
-                    child: EDitheredGradient(
-                      gradient: _ComfortTint.gradientFor(valueScale),
-                    ),
+                    child: _comfortByTimeOfDay(plot, valueScale),
                   ),
                   EChart<DateTime>(
                     series: [
                       for (var index = 0; index < cityList.length; index++)
                         EChartSeries.line(
                           id: cityList[index].name,
-                          color: _cityColors[index % _cityColors.length],
+                          color: _colorOfCityAt(index),
+                          strokeWidth: index == 0
+                              ? _currentCityStrokeWidth
+                              : _otherCityStrokeWidth,
                           points: [
                             for (final reading
-                                in readingsByCity[cityList[index]]!)
+                                in trendsByCity[cityList[index]]!.readings)
                               EChartPoint<DateTime>(
                                 date: reading.time,
                                 value: reading.feelsLikeTemperature,
@@ -143,10 +153,14 @@ class const FeelsLikePortfolioChart({required final List<City> cities})
                         for (final kind in _PrecipitationKind.values)
                           _PrecipitationSwellsOnLine(
                             kind: kind,
-                            readings: readingsByCity[cityList[index]]!,
-                            cityColor: _cityColors[index % _cityColors.length],
+                            readings: trendsByCity[cityList[index]]!.readings,
+                            cityColor: _colorOfCityAt(index),
                           ),
-                      _NowMarker(now),
+                      for (var index = 0; index < cityList.length; index++)
+                        _CityNowDot(
+                          readingNow: trendsByCity[cityList[index]]!.readingNow,
+                          color: _colorOfCityAt(index),
+                        ),
                     ],
                   ),
                 ],
@@ -159,24 +173,41 @@ class const FeelsLikePortfolioChart({required final List<City> cities})
           'Striped swell on a line = rain, or snow in white · wider is heavier',
           style: EText.caption,
         ),
+        Text(
+          'Each line is on its own city\'s clock; the dot is where that city is now',
+          style: EText.caption,
+        ),
+        Text(
+          'Green is comfortable: 70-80° from 10am to 8pm, 55-70° otherwise',
+          style: EText.caption,
+        ),
       ],
     );
   }
 
-  EChartLegendEntry _legendEntry(
-    City city,
-    List<HourlyTrendReading> readings,
-    int index,
-    DateTime now,
-  ) {
-    final Color color = _cityColors[index % _cityColors.length];
-    final HourlyTrendReading feelsLikeNow = readings.reduce(
-      (closest, reading) =>
-          reading.time.difference(now).abs() <
-              closest.time.difference(now).abs()
-          ? reading
-          : closest,
+  /// Each stretch of the plot tinted by the daytime comfort band by day and the
+  /// overnight one by night, fading from one to the other around 10am and 8pm.
+  /// Times are each city's own clock, so the bands are the same for all lines.
+  Widget _comfortByTimeOfDay(EChartPlot plot, EChartValueScale valueScale) {
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        for (final period in ComfortPeriod.values)
+          ShaderMask(
+            blendMode: BlendMode.dstIn,
+            shaderCallback: _TimeOfDayFade(
+              plot: plot,
+              period: period,
+            ).createShader,
+            child: EDitheredGradient(gradient: period.gradientFor(valueScale)),
+          ),
+      ],
     );
+  }
+
+  EChartLegendEntry _legendEntry(City city, CityTrend trend, int index) {
+    final Color color = _colorOfCityAt(index);
+    final HourlyTrendReading feelsLikeNow = trend.readingNow;
     return EChartLegendEntry(
       swatch: Container(
         width: 10,
@@ -333,43 +364,56 @@ class _PrecipitationSwellsOnLine({
   }
 }
 
-/// A vertical dotted rule at the present, dividing past from forecast.
-class _NowMarker(final DateTime now) extends EChartAnnotation {
+/// A dot on a city's line at the reading nearest the time it is there now,
+/// ringed in the panel's dark so it reads over any tint.
+class _CityNowDot({
+  required final HourlyTrendReading readingNow,
+  required final Color color,
+}) extends EChartAnnotation {
+  static const _radius = 4.5;
+
   @override
   void paint(Canvas canvas, EChartPlot plot) {
-    final double markerX = plot.xForDate(now);
-    final markerPaint = Paint()
-      ..color = EColors.textMuted
-      ..strokeWidth = 1;
-    for (double y = plot.top; y < plot.bottom; y += 6) {
-      canvas.drawLine(
-        Offset(markerX, y),
-        Offset(markerX, math.min(y + 3, plot.bottom)),
-        markerPaint,
-      );
-    }
+    final center = Offset(
+      plot.xForDate(readingNow.time),
+      plot.yForValue(readingNow.feelsLikeTemperature),
+    );
+    canvas.drawCircle(
+      center,
+      _radius + 1.5,
+      Paint()..color = EColors.background,
+    );
+    canvas.drawCircle(center, _radius, Paint()..color = color);
   }
 }
 
-/// How the temperature feels, as a backdrop tint: white at 0°, blue at 40°,
-/// green from 65° to 85° (the comfortable range), red at 105°, with a smooth
-/// blend between those points.
-abstract final class _ComfortTint() {
+/// How the backdrop tints around a [ComfortPeriod]'s zone: white at 0°, blue
+/// at 40°, green within the zone, red 20° over it.
+///
+/// White and blue sit at the same temperatures in both periods, so where the
+/// day and night tints cross-fade the cold end is identical in both. Anchors
+/// that moved with the zone left a grey smear there, from white fading into
+/// blue.
+extension _ComfortPeriodTint on ComfortPeriod {
   static const _tintAlpha = 0.32;
   static const _gradientSampleDegrees = 1.0;
+  static const _whiteDegrees = 0.0;
+  static const _blueDegrees = 40.0;
+  static const _redDegreesAboveBand = 20.0;
 
-  static const _anchors = [
-    _TintAnchor(degrees: 0, color: Color(0xFFFFFFFF)),
-    _TintAnchor(degrees: 40, color: Color(0xFF3B82F6)),
-    _TintAnchor(degrees: 65, color: EColors.success),
-    _TintAnchor(degrees: 85, color: EColors.success),
-    _TintAnchor(degrees: 105, color: EColors.danger),
+  List<_TintAnchor> get _anchors => [
+    const _TintAnchor(degrees: _whiteDegrees, color: Color(0xFFFFFFFF)),
+    const _TintAnchor(degrees: _blueDegrees, color: Color(0xFF3B82F6)),
+    _TintAnchor(degrees: low, color: EColors.success),
+    _TintAnchor(degrees: high, color: EColors.success),
+    _TintAnchor(degrees: high + _redDegreesAboveBand, color: EColors.danger),
   ];
 
   /// Warm at the top of the plot, cold at the bottom, matching [valueScale].
-  static LinearGradient gradientFor(EChartValueScale valueScale) {
+  LinearGradient gradientFor(EChartValueScale valueScale) {
     final double scaleMin = valueScale.min;
     final double scaleMax = valueScale.max;
+    final anchors = _anchors;
     final sampledDegrees = [
       for (
         var degrees = scaleMin;
@@ -382,7 +426,7 @@ abstract final class _ComfortTint() {
     return LinearGradient(
       begin: Alignment.bottomCenter,
       end: Alignment.topCenter,
-      colors: sampledDegrees.mapL(_tintAt),
+      colors: sampledDegrees.mapL((degrees) => _tintAt(degrees, anchors)),
       stops: sampledDegrees.mapL(
         (degrees) => (degrees - scaleMin) / (scaleMax - scaleMin),
       ),
@@ -391,14 +435,14 @@ abstract final class _ComfortTint() {
 
   /// Blends between the two anchors around [degrees]; beyond the first or
   /// last anchor the tint stays at that anchor's color.
-  static Color _tintAt(double degrees) {
-    if (degrees <= _anchors.first.degrees) {
-      return _anchors.first.color.withValues(alpha: _tintAlpha);
+  static Color _tintAt(double degrees, List<_TintAnchor> anchors) {
+    if (degrees <= anchors.first.degrees) {
+      return anchors.first.color.withValues(alpha: _tintAlpha);
     }
-    for (var index = 1; index < _anchors.length; index++) {
-      final warmer = _anchors[index];
+    for (var index = 1; index < anchors.length; index++) {
+      final warmer = anchors[index];
       if (degrees > warmer.degrees) continue;
-      final cooler = _anchors[index - 1];
+      final cooler = anchors[index - 1];
       final double blend =
           (degrees - cooler.degrees) / (warmer.degrees - cooler.degrees);
       return Color.lerp(
@@ -407,7 +451,76 @@ abstract final class _ComfortTint() {
         blend,
       )!.withValues(alpha: _tintAlpha);
     }
-    return _anchors.last.color.withValues(alpha: _tintAlpha);
+    return anchors.last.color.withValues(alpha: _tintAlpha);
+  }
+}
+
+/// How strongly [period]'s tint shows across the plot's width: fully in its
+/// own hours, fading out over [_fadeHours] around each 10am and 8pm so the
+/// two tints cross-fade instead of meeting at a hard edge.
+class _TimeOfDayFade({
+  required final EChartPlot plot,
+  required final ComfortPeriod period,
+}) {
+  /// Total length of each cross-fade, centered on 10am and on 8pm.
+  static const _fadeHours = 4.0;
+
+  Shader createShader(Rect bounds) {
+    final fractions = <double>{0, 1};
+    for (
+      var day = plot.dateForX(plot.left).startOfDay.shiftedByDays(-1);
+      day.isBefore(plot.dateForX(plot.right).add(const Duration(days: 1)));
+      day = day.shiftedByDays(1)
+    ) {
+      for (final boundaryHour in [
+        ComfortPeriod.daytimeFirstHour,
+        ComfortPeriod.daytimeEndHour,
+      ]) {
+        for (final fadeEdge in [-_fadeHours / 2, _fadeHours / 2]) {
+          final double fraction =
+              (plot.xForDate(
+                    DateTime(
+                      day.year,
+                      day.month,
+                      day.day,
+                      boundaryHour,
+                    ).add(Duration(minutes: (fadeEdge * 60).round())),
+                  ) -
+                  plot.left) /
+              plot.width;
+          if (fraction > 0 && fraction < 1) fractions.add(fraction);
+        }
+      }
+    }
+    final stops = fractions.toList()..sort();
+    return LinearGradient(
+      stops: stops,
+      colors: stops.mapL(
+        (fraction) => Color.fromRGBO(
+          255,
+          255,
+          255,
+          _weightAt(plot.dateForX(plot.left + fraction * plot.width)),
+        ),
+      ),
+    ).createShader(bounds);
+  }
+
+  /// 1 where [period]'s tint shows fully, 0 where it does not show.
+  double _weightAt(DateTime moment) {
+    final double hourOfDay =
+        moment.hour + moment.minute / 60 + moment.second / 3600;
+    final double halfFade = _fadeHours / 2;
+    final double daytimeWeight = math.min(
+      ((hourOfDay - (ComfortPeriod.daytimeFirstHour - halfFade)) / _fadeHours)
+          .clamp(0.0, 1.0),
+      (((ComfortPeriod.daytimeEndHour + halfFade) - hourOfDay) / _fadeHours)
+          .clamp(0.0, 1.0),
+    );
+    return switch (period) {
+      ComfortPeriod.daytime => daytimeWeight,
+      ComfortPeriod.overnight => 1 - daytimeWeight,
+    };
   }
 }
 

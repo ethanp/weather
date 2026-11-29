@@ -2,14 +2,33 @@
 
 Personal weather app for **macOS and iPhone**, in the spirit of Apple Weather: keep a portfolio of cities, mark one as current, and open any city for its forecast, history, and current readings.
 
-## What it does
+## How it works
 
-- **Portfolio of cities** — search any place by name, save it, and see each city's temperature and high/low at a glance. The current city is pinned first.
-- **Current conditions** — temperature, feels-like, humidity, wind and gusts, pressure, UV index, visibility, dew point, cloud cover, precipitation, sunrise and sunset.
-- **Forecast** — the next 24 hours and a 10-day outlook with each day's low-to-high span.
-- **History** — daily highs and lows over the past 5 years (1M / 3M / 1Y / 5Y), with average high, average low, and total precipitation for the range.
+Weather keeps a portfolio of cities and ranks them by how pleasant their weather is: past week through next week, on each city's own clock.
 
-Cities are stored on the device only. Units are US (°F, mph, inches).
+![Portfolio ranked by weather score](screenshots/portfolio-ranked.png)
+
+**The chart** plots each city's *feels-like* temperature (air temperature adjusted for humidity, wind, and sun) hour by hour, past 7 days through next 7. The current city is the gold line. Striped swells on a line mark rain, or snow in white, and a wider swell is heavier. The background is green where it feels good (70-80° from 10am to 8pm, 55-70° at night), shading to blue when cold and red when hot.
+
+**The score** is how far each city strays from that green zone: every 10 minutes outside the zone adds 1 point per degree, summed over the 14 days. Lower is better, and cities are listed best first. The other columns show the numbers behind it: feels-like now, 14-day rain, average daytime (10am-8pm) and overnight (8pm-10am) temperatures, and hours of daylight that are sunny, cloudy, or rainy.
+
+### Add a city
+
+Tap **+**, type a place name, and pick the match. The first city you add becomes the current city.
+
+![First launch](screenshots/first-launch.png)
+
+![Searching for a city](screenshots/add-city.png)
+
+### Open a city
+
+Tap a row for current conditions, the next 24 hours, a 10-day forecast, and readings like wind, UV, pressure, and sunrise and sunset. The star makes it the current city.
+
+![A city's forecast](screenshots/city-forecast.png)
+
+Further down, the history chart shows daily highs and lows over 1 month, 3 months, 1 year, or 5 years, with the range's average high, average low, and total precipitation.
+
+![A city's five-year history](screenshots/city-history.png)
 
 ## Data
 
@@ -49,4 +68,12 @@ flutter run -d iphone
 
 ```bash
 flutter test
+```
+
+### Regenerating README screenshots
+
+The screenshots are widget-test goldens drawn from real Open-Meteo responses saved in `test/readme_scenario/` (captured 2026-11-28), so they do not change with the weather:
+
+```bash
+flutter test --update-goldens test/readme_screenshot_generator_test.dart
 ```

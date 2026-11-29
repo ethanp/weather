@@ -12,7 +12,10 @@ import '../model/city_forecast.dart';
 /// Every request asks for US units (°F, mph, inches) and the city's own
 /// timezone. A non-200 response throws an [OpenMeteoException] carrying the
 /// service's stated reason.
-class OpenMeteoClient({final http.Client? httpClient}) {
+class OpenMeteoClient({
+  final http.Client? httpClient,
+  final DateTime Function() now = DateTime.now,
+}) {
   static final DateFormat _apiDate = DateFormat('yyyy-MM-dd');
 
   late final http.Client _http = httpClient ?? http.Client();
@@ -63,10 +66,10 @@ class OpenMeteoClient({final http.Client? httpClient}) {
   }
 
   /// Hourly feels-like and air temperatures, precipitation, snowfall, and
-  /// sunshine from [pastDays] ago through
-  /// [forecastDays] ahead. Times are true instants (requested in GMT and
-  /// converted to the device's timezone), so every city shares one time axis.
-  Future<List<HourlyTrendReading>> fetchFeelsLikeTrend(
+  /// sunshine from [pastDays] ago through [forecastDays] ahead. Each reading's
+  /// time is on the city's own clock; the result also carries the city's UTC
+  /// offset, to find what time it is there now.
+  Future<CityTrend> fetchFeelsLikeTrend(
     City city, {
     required int pastDays,
     required int forecastDays,
@@ -81,7 +84,6 @@ class OpenMeteoClient({final http.Client? httpClient}) {
         'past_days': '$pastDays',
         'forecast_days': '$forecastDays',
         ..._usUnits,
-        'timezone': 'GMT',
       }),
     );
     final hourlyJson = trendJson['hourly'] as Map<String, dynamic>;
@@ -90,26 +92,28 @@ class OpenMeteoClient({final http.Client? httpClient}) {
     final feelsLike = hourlyJson['apparent_temperature'] as List;
     final airTemperature = hourlyJson['temperature_2m'] as List;
     final sunshine = hourlyJson['sunshine_duration'] as List;
-    final isDay = hourlyJson['is_day'] as List;
+    final isSunUp = hourlyJson['is_day'] as List;
     final precipitation = hourlyJson['precipitation'] as List;
     final snowfall = hourlyJson['snowfall'] as List;
-    return [
+    final readings = [
       for (var index = 0; index < times.length; index++)
         if (feelsLike[index] != null)
           HourlyTrendReading(
-            time: DateTime.parse('${times[index]}Z').toLocal(),
-            cityLocalHour: DateTime.parse('${times[index]}Z')
-                .add(Duration(seconds: utcOffsetSeconds))
-                .hour,
+            time: DateTime.parse(times[index] as String),
             feelsLikeTemperature: (feelsLike[index] as num).toDouble(),
             temperature: (airTemperature[index] as num).toDouble(),
             precipitationInches:
                 (precipitation[index] as num?)?.toDouble() ?? 0,
             snowfallInches: (snowfall[index] as num?)?.toDouble() ?? 0,
             sunshineSeconds: (sunshine[index] as num?)?.toDouble() ?? 0,
-            isDay: isDay[index] == 1,
+            isSunUp: isSunUp[index] == 1,
           ),
     ];
+    return CityTrend(
+      readings: readings,
+      utcOffsetSeconds: utcOffsetSeconds,
+      fetchedAtUtc: now().toUtc(),
+    );
   }
 
   /// Daily highs, lows and precipitation from [firstDay] through [lastDay]

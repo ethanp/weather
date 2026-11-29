@@ -1,5 +1,8 @@
+import 'dart:math' as math;
+
 import 'package:ethan_ui/ethan_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../model/city.dart';
@@ -10,7 +13,8 @@ import '../feels_like_portfolio_chart.dart';
 import 'city_search_page.dart';
 import 'city_weather_page.dart';
 
-/// The portfolio of saved cities, current city first.
+/// The portfolio of saved cities, best weather score (lowest) first. The
+/// chart above lists the current city first, for its gold line.
 class const CitiesPage() extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -37,13 +41,17 @@ class const CitiesPage() extends ConsumerWidget {
             message: '$error',
             icon: Icons.error_outline,
           ),
-          data: (savedCities) => _citiesBody(context, savedCities),
+          data: (savedCities) => _citiesBody(context, ref, savedCities),
         ),
       ),
     );
   }
 
-  Widget _citiesBody(BuildContext context, SavedCities savedCities) {
+  Widget _citiesBody(
+    BuildContext context,
+    WidgetRef ref,
+    SavedCities savedCities,
+  ) {
     if (savedCities.cities.isEmpty) {
       return EEmptyState(
         title: 'No cities yet',
@@ -60,15 +68,28 @@ class const CitiesPage() extends ConsumerWidget {
     final otherCities = savedCities.cities
         .where((city) => city != currentCity)
         .toList();
+    final citiesBestFirst = _citiesBestScoreFirst(ref, savedCities.cities);
     return ListView(
       padding: const EdgeInsets.all(ELayout.spaceLg),
       children: [
-        FeelsLikePortfolioChart(cities: savedCities.cities),
+        FeelsLikePortfolioChart(cities: [currentCity, ...otherCities]),
         const SizedBox(height: ELayout.spaceLg),
-        for (final city in [currentCity, ...otherCities]) ...[
-          _CityRow(city: city, isCurrent: city == currentCity),
+        const _RowColumnHeader(),
+        for (final city in citiesBestFirst) ...[
+          _CityRow(
+            city: city,
+            isCurrent: city == currentCity,
+            scoreColor: _scoreColorOf(ref, city, citiesBestFirst),
+          ),
           const SizedBox(height: ELayout.spaceSm),
         ],
+        const SizedBox(height: ELayout.spaceXs),
+        Text(
+          'Rain is the 14-day total. Day and Night are average temperatures, '
+          '10am-8pm and 8pm-10am. Sunny, Cloudy and Rainy are daylight hours '
+          'over the 14 days. Score: lower is better.',
+          style: EText.caption,
+        ),
         const SizedBox(height: ELayout.spaceLg),
         Text(
           'Weather data by Open-Meteo.com (CC BY 4.0)',
@@ -79,6 +100,50 @@ class const CitiesPage() extends ConsumerWidget {
     );
   }
 
+  /// Lowest discomfort score first. Cities whose trend has not loaded yet
+  /// wait at the end, then move into place as their scores arrive.
+  List<City> _citiesBestScoreFirst(WidgetRef ref, List<City> cities) {
+    double scoreOf(City city) =>
+        ref
+            .watch(cityFeelsLikeTrendProvider(city))
+            .value
+            ?.fortnightSummary
+            .discomfortScore ??
+        double.infinity;
+    return [...cities]
+      ..sort((first, second) => scoreOf(first).compareTo(scoreOf(second)));
+  }
+
+  /// Green for the best score on the page through red for the worst, so the
+  /// ranking reads without comparing numbers. Null until two cities have
+  /// scores to compare.
+  Color? _scoreColorOf(WidgetRef ref, City city, List<City> cities) {
+    final scores = cities
+        .map(
+          (rankedCity) => ref
+              .watch(cityFeelsLikeTrendProvider(rankedCity))
+              .value
+              ?.fortnightSummary
+              .discomfortScore,
+        )
+        .nonNulls
+        .toList();
+    final double? score = ref
+        .watch(cityFeelsLikeTrendProvider(city))
+        .value
+        ?.fortnightSummary
+        .discomfortScore;
+    if (score == null || scores.length < 2) return null;
+    final double best = scores.reduce(math.min);
+    final double worst = scores.reduce(math.max);
+    if (worst == best) return EColors.success;
+    return Color.lerp(
+      EColors.success,
+      EColors.danger,
+      (score - best) / (worst - best),
+    );
+  }
+
   Future<void> _showCitySearchPage(BuildContext context) {
     return Navigator.of(context).push<void>(
       MaterialPageRoute<void>(builder: (_) => const CitySearchPage()),
@@ -86,14 +151,67 @@ class const CitiesPage() extends ConsumerWidget {
   }
 }
 
-class const _CityRow({required final City city, required final bool isCurrent})
-    extends ConsumerWidget {
+enum _RowColumn({required final String label, required final int flex}) {
+  feelsLike(label: 'Feels', flex: 4),
+  rain(label: 'Rain', flex: 5),
+  dayAverage(label: 'Day', flex: 5),
+  nightAverage(label: 'Night', flex: 5),
+  sunnyHours(label: 'Sunny', flex: 5),
+  cloudyHours(label: 'Cloudy', flex: 5),
+  rainyHours(label: 'Rainy', flex: 5),
+  score(label: 'Score', flex: 6);
+
+  /// Room for a name, then the figures. Shared by the header and every row
+  /// so each figure sits under its label.
+  static const nameWidth = 130.0;
+  static const nameGap = ELayout.spaceSm;
+  static const actionsWidth = 44.0;
+
+  /// Width of a row's border plus its inner padding.
+  static const rowInset = 1.0 + ELayout.spaceMd;
+}
+
+/// Column labels, shown once above the rows.
+class const _RowColumnHeader() extends StatelessWidget {
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.only(
+        left: _RowColumn.rowInset,
+        right: _RowColumn.rowInset,
+        bottom: ELayout.spaceXs,
+      ),
+      child: Row(
+        children: [
+          const SizedBox(width: _RowColumn.nameWidth + _RowColumn.nameGap),
+          for (final column in _RowColumn.values)
+            Expanded(
+              flex: column.flex,
+              child: Text(
+                column.label,
+                textAlign: TextAlign.right,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: EText.caption,
+              ),
+            ),
+          const SizedBox(width: _RowColumn.actionsWidth),
+        ],
+      ),
+    );
+  }
+}
+
+class const _CityRow({
+  required final City city,
+  required final bool isCurrent,
+  required final Color? scoreColor,
+}) extends ConsumerWidget {
+  static final NumberFormat _scoreFormat = NumberFormat.decimalPattern();
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final AsyncValue<CityForecast> forecastAsync = ref.watch(
-      cityForecastProvider(city),
-    );
-    final AsyncValue<List<HourlyTrendReading>> trendAsync = ref.watch(
+    final AsyncValue<CityTrend> trendAsync = ref.watch(
       cityFeelsLikeTrendProvider(city),
     );
     return EListRow(
@@ -102,136 +220,95 @@ class const _CityRow({required final City city, required final bool isCurrent})
       ),
       padding: const EdgeInsets.symmetric(
         horizontal: ELayout.spaceMd,
-        vertical: ELayout.spaceSm,
+        vertical: ELayout.spaceMd,
       ),
-      gap: ELayout.spaceSm,
-      leading: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        mainAxisSize: MainAxisSize.min,
+      gap: _RowColumn.nameGap,
+      leadingWidth: _RowColumn.nameWidth,
+      leading: _cityName(),
+      trailing: Row(
         children: [
-          Row(
-            children: [
-              Flexible(
-                child: Text(
-                  city.name,
-                  style: EText.label.medium.semibold,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
+          if (trendAsync.hasValue)
+            for (final column in _RowColumn.values)
+              Expanded(
+                flex: column.flex,
+                child: _figure(column, trendAsync.requireValue),
+              )
+          else
+            const Spacer(),
+          SizedBox(
+            width: _RowColumn.actionsWidth,
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.end,
+              children: [
+                IconButton(
+                  tooltip: 'Remove ${city.name}',
+                  visualDensity: VisualDensity.compact,
+                  padding: EdgeInsets.zero,
+                  constraints: const BoxConstraints(
+                    minWidth: 26,
+                    minHeight: 26,
+                  ),
+                  onPressed: () =>
+                      ref.read(savedCitiesProvider.notifier).removeCity(city),
+                  icon: const Icon(
+                    Icons.delete_outline,
+                    size: 15,
+                    color: EColors.textMuted,
+                  ),
                 ),
-              ),
-              if (isCurrent) ...[
-                const SizedBox(width: ELayout.spaceSm),
-                const EStatusChip(label: 'Current', tone: EStatusTone.accent),
+                const Icon(
+                  Icons.chevron_right,
+                  size: 14,
+                  color: EColors.textMuted,
+                ),
               ],
-            ],
+            ),
           ),
-          const SizedBox(height: 2),
-          Text(
-            forecastAsync.hasValue
-                ? forecastAsync.requireValue.current.condition.label
-                : city.locationCaption,
-            style: EText.caption,
+        ],
+      ),
+    );
+  }
+
+  Widget _cityName() {
+    return Row(
+      children: [
+        Flexible(
+          child: Text(
+            city.name,
+            style: EText.label.medium.semibold,
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
           ),
-          if (forecastAsync.hasValue && trendAsync.hasValue)
-            _stats(
-              forecastAsync.requireValue.current,
-              FortnightSummary.from(trendAsync.requireValue, DateTime.now()),
-            ),
+        ),
+        if (isCurrent) ...[
+          const SizedBox(width: ELayout.spaceXs),
+          const Icon(Icons.star, size: 12, color: EColors.warning),
         ],
-      ),
-      trailing: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          if (forecastAsync.hasValue) _temperatures(forecastAsync.requireValue),
-          IconButton(
-            tooltip: 'Remove ${city.name}',
-            visualDensity: VisualDensity.compact,
-            padding: EdgeInsets.zero,
-            constraints: const BoxConstraints(minWidth: 26, minHeight: 26),
-            onPressed: () =>
-                ref.read(savedCitiesProvider.notifier).removeCity(city),
-            icon: const Icon(
-              Icons.delete_outline,
-              size: 15,
-              color: EColors.textMuted,
-            ),
-          ),
-          const Icon(Icons.chevron_right, size: 14, color: EColors.textMuted),
-        ],
-      ),
-    );
-  }
-
-  /// Current feels-like plus the past-7-to-next-7-days totals and averages.
-  Widget _stats(CurrentConditions current, FortnightSummary fortnight) {
-    return Padding(
-      padding: const EdgeInsets.only(top: ELayout.spaceSm),
-      child: Wrap(
-        spacing: ELayout.spaceLg,
-        runSpacing: ELayout.spaceXs,
-        children: [
-          _RowStat(
-            label: 'Feels like',
-            value: '${current.apparentTemperature.round()}°',
-          ),
-          _RowStat(
-            label: '14-day rain',
-            value:
-                '${fortnight.totalPrecipitationInches.toStringAsFixed(1)} in',
-          ),
-          _RowStat(
-            label: '10a-8p avg',
-            value: '${fortnight.averageDaytimeTemperature.round()}°',
-          ),
-          _RowStat(
-            label: '8p-10a avg',
-            value: '${fortnight.averageOvernightTemperature.round()}°',
-          ),
-          _RowStat(
-            label: 'Sunny / cloudy hrs',
-            value:
-                '${fortnight.sunnyDaylightHours.round()} / '
-                '${fortnight.cloudyDaylightHours.round()}',
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _temperatures(CityForecast forecast) {
-    return Padding(
-      padding: const EdgeInsets.only(right: ELayout.spaceSm),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.end,
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Text(
-            '${forecast.current.temperature.round()}°',
-            style: EText.headline.small,
-          ),
-          Text(
-            'H:${forecast.today.high.round()}° L:${forecast.today.low.round()}°',
-            style: EText.caption,
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class const _RowStat({required final String label, required final String value})
-    extends StatelessWidget {
-  @override
-  Widget build(BuildContext context) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Text(label, style: EText.caption),
-        Text(value, style: EText.label.medium.semibold),
       ],
     );
+  }
+
+  Widget _figure(_RowColumn column, CityTrend trend) {
+    final FortnightSummary fortnight = trend.fortnightSummary;
+    final String figure = switch (column) {
+      _RowColumn.feelsLike =>
+        '${trend.readingNow.feelsLikeTemperature.round()}°',
+      _RowColumn.rain =>
+        '${fortnight.totalPrecipitationInches.toStringAsFixed(1)} in',
+      _RowColumn.dayAverage =>
+        '${fortnight.averageDaytimeTemperature.round()}°',
+      _RowColumn.nightAverage =>
+        '${fortnight.averageOvernightTemperature.round()}°',
+      _RowColumn.sunnyHours => '${fortnight.sunnyDaylightHours.round()}',
+      _RowColumn.cloudyHours => '${fortnight.cloudyDaylightHours.round()}',
+      _RowColumn.rainyHours => '${fortnight.rainyDaylightHours.round()}',
+      _RowColumn.score => _scoreFormat.format(
+        fortnight.discomfortScore.round(),
+      ),
+    };
+    final TextStyle style = column == _RowColumn.score
+        ? EText.label.medium.bold.copyWith(color: scoreColor)
+        : EText.label.medium;
+    return Text(figure, textAlign: TextAlign.right, maxLines: 1, style: style);
   }
 }

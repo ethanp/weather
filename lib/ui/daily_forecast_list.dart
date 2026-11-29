@@ -41,7 +41,7 @@ class const DailyForecastList({required final List<DailyForecast> daily})
       child: Row(
         children: [
           SizedBox(
-            width: 48,
+            width: 56,
             child: Text(
               index == 0 ? 'Today' : _weekdayFormat.format(day.date),
               style: EText.label.medium,

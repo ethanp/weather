@@ -1,5 +1,7 @@
 import 'package:ethan_utils/ethan_utils.dart';
 
+import 'comfort_period.dart';
+
 import 'weather_condition.dart';
 
 /// Conditions right now, in the city's own clock and US units
@@ -187,12 +189,11 @@ class const HistoricalDay({
 /// a person would feel rather than a thermometer reading. Past hours carry
 /// modeled values, future hours forecast values.
 class const HourlyTrendReading({
-  /// The instant, in the device's timezone.
+  /// The wall-clock time on the city's own clock. The [DateTime]'s zone is
+  /// meaningless: two cities' readings with the same [time] are hours apart in
+  /// real time. That is the point, since the portfolio chart lines up every
+  /// city's day and night.
   required final DateTime time,
-
-  /// The hour of day on the city's own clock (0-23), which decides whether
-  /// the hour counts as daytime or overnight for that city.
-  required final int cityLocalHour,
   required final double feelsLikeTemperature,
   required final double temperature,
 
@@ -204,8 +205,60 @@ class const HourlyTrendReading({
 
   /// Seconds of direct sunshine in this hour, 0 to 3600.
   required final double sunshineSeconds,
-  required final bool isDay,
-});
+
+  /// Whether the sun is above the horizon, which is not [isDaytime].
+  required final bool isSunUp,
+}) {
+  /// Hourly liquid-equivalent precipitation below this is drizzle too light to
+  /// count as rain. Snow counts: this is any precipitation.
+  static const _minRainingInches = 0.01;
+
+  bool get isRaining => precipitationInches >= _minRainingInches;
+
+  /// Whether this hour is daytime on the city's own clock.
+  bool get isDaytime =>
+      ComfortPeriod.atHour(time.hour) == ComfortPeriod.daytime;
+}
+
+/// A city's hourly trend: readings on its own wall clock, plus the clock's
+/// offset from UTC to say what time it was there when the trend was fetched.
+class const CityTrend({
+  required final List<HourlyTrendReading> readings,
+  required final int utcOffsetSeconds,
+
+  /// When the trend was fetched. "Now" for this trend is this moment, so the
+  /// readings and the clock they are compared with always belong together.
+  required final DateTime fetchedAtUtc,
+}) {
+  /// What the clock in the city read when the trend was fetched.
+  DateTime get wallClockNow {
+    final DateTime shifted = fetchedAtUtc.add(
+      Duration(seconds: utcOffsetSeconds),
+    );
+    return DateTime(
+      shifted.year,
+      shifted.month,
+      shifted.day,
+      shifted.hour,
+      shifted.minute,
+    );
+  }
+
+  /// The reading nearest to [wallClockNow].
+  HourlyTrendReading get readingNow {
+    final DateTime now = wallClockNow;
+    return readings.reduce(
+      (closest, reading) =>
+          reading.time.difference(now).abs() <
+              closest.time.difference(now).abs()
+          ? reading
+          : closest,
+    );
+  }
+
+  FortnightSummary get fortnightSummary =>
+      FortnightSummary.from(readings, wallClockNow);
+}
 
 /// A city's past 7 days through next 7 days, boiled down for its row.
 class const FortnightSummary({
@@ -217,17 +270,26 @@ class const FortnightSummary({
   /// Average air temperature from 8pm to 10am city time.
   required final double averageOvernightTemperature,
 
-  /// Hours between sunrise and sunset with direct sunshine.
+  /// Daylight hours without rain, spent in direct sunshine.
   required final double sunnyDaylightHours,
 
-  /// Hours between sunrise and sunset without direct sunshine.
+  /// Daylight hours without rain and without direct sunshine.
   required final double cloudyDaylightHours,
-}) {
-  static const _daytimeFirstHour = 10;
-  static const _daytimeEndHour = 20;
-  static const _fortnightHalf = Duration(days: 7);
 
-  /// Summarizes the readings within 7 days either side of [now].
+  /// Daylight hours with rain. The three daylight figures add up to all hours
+  /// between sunrise and sunset.
+  required final double rainyDaylightHours,
+
+  /// How uncomfortable the fortnight is; lower is better. Each 10-minute slot
+  /// scores 1 point per degree its feels-like temperature is outside the
+  /// [ComfortPeriod] zone for that time of day, and the slots are added up.
+  required final double discomfortScore,
+}) {
+  static const _fortnightHalf = Duration(days: 7);
+  static const _slotMinutes = 10;
+
+  /// Summarizes the readings within 7 days either side of [now], a time on
+  /// the city's own clock.
   factory from(List<HourlyTrendReading> readings, DateTime now) {
     final fortnight = readings
         .where(
@@ -236,18 +298,17 @@ class const FortnightSummary({
               reading.time.isBefore(now.add(_fortnightHalf)),
         )
         .toList();
-    final warmHours = fortnight
-        .where(
-          (reading) =>
-              reading.cityLocalHour >= _daytimeFirstHour &&
-              reading.cityLocalHour < _daytimeEndHour,
-        )
-        .toList();
+    final warmHours = fortnight.where((reading) => reading.isDaytime).toList();
     final overnightHours = fortnight
         .where((reading) => !warmHours.contains(reading))
         .toList();
-    final daylightHours = fortnight.where((reading) => reading.isDay).toList();
-    final double sunnyHours = daylightHours.sumBy(
+    final daylightHours = fortnight
+        .where((reading) => reading.isSunUp)
+        .toList();
+    final dryDaylightHours = daylightHours
+        .where((reading) => !reading.isRaining)
+        .toList();
+    final double sunnyHours = dryDaylightHours.sumBy(
       (reading) => reading.sunshineSeconds / 3600,
     );
     return FortnightSummary(
@@ -261,7 +322,52 @@ class const FortnightSummary({
         (reading) => reading.temperature,
       ),
       sunnyDaylightHours: sunnyHours,
-      cloudyDaylightHours: daylightHours.length - sunnyHours,
+      cloudyDaylightHours: dryDaylightHours.length - sunnyHours,
+      rainyDaylightHours: (daylightHours.length - dryDaylightHours.length)
+          .toDouble(),
+      discomfortScore: _discomfortScore(
+        readings,
+        now.subtract(_fortnightHalf),
+        now.add(_fortnightHalf),
+      ),
     );
+  }
+
+  /// Slots are the 10 minutes from each whole step between consecutive
+  /// [readings] that start in [windowStart] up to [windowEnd]. A slot's
+  /// temperature is the straight line between its two readings, taken at the
+  /// slot's midpoint, which is that line's average over the slot.
+  static double _discomfortScore(
+    List<HourlyTrendReading> readings,
+    DateTime windowStart,
+    DateTime windowEnd,
+  ) {
+    var score = 0.0;
+    for (var index = 0; index + 1 < readings.length; index++) {
+      final HourlyTrendReading before = readings[index];
+      final HourlyTrendReading after = readings[index + 1];
+      final int gapMinutes = after.time.difference(before.time).inMinutes;
+      for (
+        var slotMinute = 0;
+        slotMinute < gapMinutes;
+        slotMinute += _slotMinutes
+      ) {
+        final DateTime slotStart = before.time.add(
+          Duration(minutes: slotMinute),
+        );
+        if (slotStart.isBefore(windowStart) || !slotStart.isBefore(windowEnd)) {
+          continue;
+        }
+        final double fractionToAfter =
+            (slotMinute + _slotMinutes / 2) / gapMinutes;
+        final double slotTemperature =
+            before.feelsLikeTemperature +
+            (after.feelsLikeTemperature - before.feelsLikeTemperature) *
+                fractionToAfter;
+        score += ComfortPeriod.atHour(slotStart.hour)
+            .degreesOutside(slotTemperature);
+      }
+    }
+    return score;
   }
 }

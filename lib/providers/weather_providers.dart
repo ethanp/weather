@@ -92,7 +92,7 @@ final citySearchProvider = FutureProvider.autoDispose
 
 /// Feels-like temperatures and rainfall for the past 7 days through the next 7.
 final cityFeelsLikeTrendProvider = FutureProvider.autoDispose
-    .family<List<HourlyTrendReading>, City>(
+    .family<CityTrend, City>(
       (ref, city) => ref
           .watch(openMeteoClientProvider)
           .fetchFeelsLikeTrend(city, pastDays: 7, forecastDays: 8),

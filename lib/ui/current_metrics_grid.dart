@@ -72,18 +72,25 @@ class const _MetricTile({
   required final String value,
   final String? caption,
 }) extends StatelessWidget {
+  /// Tall enough for a label, a value, and a caption, so tiles with and
+  /// without a caption line up in a row.
+  static const _minHeight = 84.0;
+
   @override
   Widget build(BuildContext context) {
     return ECard(
       padding: const EdgeInsets.all(ELayout.spaceMd),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(label, style: EText.caption),
-          const SizedBox(height: ELayout.spaceXs),
-          Text(value, style: EText.headline.small),
-          if (caption != null) Text(caption!, style: EText.caption),
-        ],
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(minHeight: _minHeight),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(label, style: EText.caption),
+            const SizedBox(height: ELayout.spaceXs),
+            Text(value, style: EText.headline.small),
+            if (caption != null) Text(caption!, style: EText.caption),
+          ],
+        ),
       ),
     );
   }
