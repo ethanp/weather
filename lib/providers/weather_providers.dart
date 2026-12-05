@@ -1,3 +1,4 @@
+import 'package:ethan_sync/ethan_sync.dart';
 import 'package:ethan_utils/ethan_utils.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -5,67 +6,43 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../model/city.dart';
 import '../model/city_forecast.dart';
 import '../model/discomfort_score.dart';
+import '../model/saved_cities.dart';
 import '../services/open_meteo_client.dart';
 import '../services/past_year_score_cache.dart';
-import '../services/saved_cities_store.dart';
+import '../services/saved_cities_dao.dart';
 
 final openMeteoClientProvider = Provider<OpenMeteoClient>(
   (ref) => OpenMeteoClient(),
 );
 
+final savedCitiesDaoProvider = FutureProvider<SavedCitiesDao>((ref) async {
+  final powerSync = await ref.watch(powerSyncDatabaseProvider.future);
+  return SavedCitiesDao(powerSync);
+});
+
 final savedCitiesProvider =
-    AsyncNotifierProvider<SavedCitiesNotifier, SavedCities>(
+    StreamNotifierProvider<SavedCitiesNotifier, SavedCities>(
       SavedCitiesNotifier.new,
     );
 
-class SavedCitiesNotifier() extends AsyncNotifier<SavedCities> {
-  late final SavedCitiesStore _savedCitiesStore;
-
+class SavedCitiesNotifier() extends StreamNotifier<SavedCities> {
   @override
-  Future<SavedCities> build() async {
-    _savedCitiesStore = SavedCitiesStore(await SharedPreferences.getInstance());
-    return _savedCitiesStore.load();
+  Stream<SavedCities> build() async* {
+    final savedCitiesDao = await ref.watch(savedCitiesDaoProvider.future);
+    yield* savedCitiesDao.watch();
   }
 
   /// Adds [city] to the portfolio; the first city added becomes current.
   /// Adding a city already saved changes nothing.
-  Future<void> addCity(City city) async {
-    final savedCities = state.requireValue;
-    if (savedCities.cities.contains(city)) return;
-    await _replaceWith(
-      SavedCities(
-        cities: [...savedCities.cities, city],
-        currentCityId: savedCities.currentCityId ?? city.id,
-      ),
-    );
-  }
+  Future<void> addCity(City city) async =>
+      (await ref.read(savedCitiesDaoProvider.future)).addCity(city);
 
   /// Removes [city]; if it was current, the first remaining city becomes current.
-  Future<void> removeCity(City city) async {
-    final savedCities = state.requireValue;
-    final remainingCities = savedCities.cities
-        .where((savedCity) => savedCity != city)
-        .toList();
-    await _replaceWith(
-      SavedCities(
-        cities: remainingCities,
-        currentCityId: savedCities.currentCityId == city.id
-            ? remainingCities.firstOrNull?.id
-            : savedCities.currentCityId,
-      ),
-    );
-  }
+  Future<void> removeCity(City city) async =>
+      (await ref.read(savedCitiesDaoProvider.future)).removeCity(city);
 
-  Future<void> makeCurrent(City city) async {
-    await _replaceWith(
-      SavedCities(cities: state.requireValue.cities, currentCityId: city.id),
-    );
-  }
-
-  Future<void> _replaceWith(SavedCities savedCities) async {
-    await _savedCitiesStore.save(savedCities);
-    state = AsyncData(savedCities);
-  }
+  Future<void> makeCurrent(City city) async =>
+      (await ref.read(savedCitiesDaoProvider.future)).makeCurrent(city);
 }
 
 final cityForecastProvider = FutureProvider.autoDispose

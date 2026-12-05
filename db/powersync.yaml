@@ -1,0 +1,44 @@
+# PowerSync Open Edition Configuration for weather
+
+replication:
+  connections:
+    - type: postgresql
+      hostname: postgres
+      port: 5432
+      database: weather
+      username: weather
+      password: !env PS_PG_PASSWORD
+      sslmode: disable
+      id: weather
+
+storage:
+  type: postgresql
+  hostname: postgres
+  port: 5432
+  database: weather
+  username: weather
+  password: !env PS_PG_PASSWORD
+  sslmode: disable
+
+client_auth:
+  jwks:
+    keys:
+      - kty: oct
+        kid: weather-dev-key
+        k: !env PS_JWT_KEY
+        alg: HS256
+  audience:
+    - powersync
+
+sync_rules:
+  content: |
+    bucket_definitions:
+      weather_cities_global:
+        priority: 0
+        data:
+          - SELECT * FROM saved_cities
+
+telemetry:
+  disable_telemetry_sharing: true
+
+port: 8080

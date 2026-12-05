@@ -51,7 +51,8 @@ History is modeled grid data rather than station readings, so it can differ from
 | Path | Role |
 |------|------|
 | `lib/model/` | `City`, `CityForecast` (current, hourly, daily), `HistoricalDay`, `WeatherCondition` |
-| `lib/services/` | `OpenMeteoClient` and `SavedCitiesStore` (shared preferences) |
+| `lib/services/` | `OpenMeteoClient` and `SavedCitiesDao` (the synced `saved_cities` table) |
+| `lib/sync/` | PowerSync schema and `ethan_sync` config; the portfolio syncs like the other apps' data |
 | `lib/providers/` | Riverpod providers for the portfolio, forecasts, history, and search |
 | `lib/ui/pages/` | `CitiesPage` (portfolio), `CitySearchPage`, `CityWeatherPage` |
 | `lib/ui/` | City screen sections: hero, hourly strip, 10-day list, metrics grid, history chart |

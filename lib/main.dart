@@ -1,14 +1,13 @@
-import 'package:ethan_ui/ethan_ui.dart';
-import 'package:flutter/widgets.dart';
-import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:ethan_sync/ethan_sync.dart';
 
 import 'app_identity.dart';
+import 'sync/sync_config.dart';
 import 'ui/pages/cities_page.dart';
 
 void main() {
-  runApp(
-    const ProviderScope(
-      child: EApp(displayName: AppIdentity.displayName, home: CitiesPage()),
-    ),
-  );
+  const SyncedAppLaunch(
+    appName: AppIdentity.displayName,
+    syncConfig: buildWeatherSyncConfig,
+    home: CitiesPage(),
+  ).launch();
 }

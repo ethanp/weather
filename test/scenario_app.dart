@@ -1,8 +1,7 @@
-import 'dart:convert';
 import 'dart:io';
 
 import 'package:ethan_ui/ethan_ui.dart';
-import 'package:flutter/foundation.dart';
+import 'package:ethan_ui/testing.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
@@ -11,6 +10,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:weather/app_identity.dart';
 import 'package:weather/model/city.dart';
+import 'package:weather/model/saved_cities.dart';
 import 'package:weather/providers/weather_providers.dart';
 import 'package:weather/services/open_meteo_client.dart';
 import 'package:weather/ui/pages/cities_page.dart';
@@ -29,6 +29,19 @@ const scenarioChicago = City(
   latitude: 41.85003,
   longitude: -87.65005,
 );
+
+/// Captured 2026-12-05; the only saved city in the phone simulator the phone
+/// golden tests are compared against.
+const scenarioSugarLand = City(
+  id: 4734825,
+  name: 'Sugar Land',
+  region: 'Texas',
+  country: 'United States',
+  latitude: 29.61968,
+  longitude: -95.63495,
+);
+
+final DateTime sugarLandCapturedAtUtc = DateTime.utc(2026, 12, 5, 19, 53);
 
 const scenarioCities = [
   scenarioChicago,
@@ -69,24 +82,23 @@ const scenarioCities = [
 Future<void> launchScenarioApp(
   WidgetTester tester, {
   required List<City> savedCities,
-  required double windowHeight,
-  double windowWidth = macWindowWidth,
-  double pixelRatio = 1.5,
+  required EScreenFixture screen,
+  DateTime? capturedAtUtc,
   Widget home = const CitiesPage(),
 }) async {
-  debugDefaultTargetPlatformOverride = TargetPlatform.macOS;
-  addTearDown(() => debugDefaultTargetPlatformOverride = null);
-  tester.view.devicePixelRatio = pixelRatio;
-  tester.view.physicalSize = Size(windowWidth, windowHeight) * pixelRatio;
-  addTearDown(tester.view.reset);
-  SharedPreferences.setMockInitialValues({
-    'saved_cities': [for (final city in savedCities) jsonEncode(city.toJson())],
-    'current_city_id': scenarioChicago.id,
-  });
+  screen.apply(tester);
+  SharedPreferences.setMockInitialValues({});
 
   await tester.pumpWidget(
     ProviderScope(
-      overrides: [openMeteoClientProvider.overrideWithValue(_scenarioClient())],
+      overrides: [
+        openMeteoClientProvider.overrideWithValue(
+          _scenarioClient(capturedAtUtc ?? scenarioCapturedAtUtc),
+        ),
+        savedCitiesProvider.overrideWith(
+          () => _ScenarioSavedCitiesNotifier(savedCities),
+        ),
+      ],
       child: const EApp(
         displayName: AppIdentity.displayName,
         home: ScenarioHome(),
@@ -99,6 +111,16 @@ Future<void> launchScenarioApp(
         .push<void>(MaterialPageRoute<void>(builder: (_) => home));
     await settleIncludingBackdrop(tester);
   }
+}
+
+/// The portfolio as the scenario saved it, with Chicago current, standing in
+/// for the synced database.
+class _ScenarioSavedCitiesNotifier(final List<City> _savedCities)
+    extends SavedCitiesNotifier {
+  @override
+  Stream<SavedCities> build() => Stream.value(
+    SavedCities(cities: _savedCities, currentCityId: scenarioChicago.id),
+  );
 }
 
 class const ScenarioHome() extends StatelessWidget {
@@ -120,9 +142,9 @@ Future<void> settleIncludingBackdrop(WidgetTester tester) async {
   }
 }
 
-OpenMeteoClient _scenarioClient() => OpenMeteoClient(
+OpenMeteoClient _scenarioClient(DateTime capturedAtUtc) => OpenMeteoClient(
   httpClient: MockClient(_scenarioResponse),
-  now: () => scenarioCapturedAtUtc,
+  now: () => capturedAtUtc,
 );
 
 Future<http.Response> _scenarioResponse(http.Request request) async {
@@ -134,7 +156,7 @@ Future<http.Response> _scenarioResponse(http.Request request) async {
     return http.Response(
       url.queryParameters.containsKey('hourly')
           ? _scenarioFile('year_feels_like_${_slugOf(url)}.json')
-          : _scenarioFile('historyscenarioChicago.json'),
+          : _scenarioFile('history_chicago.json'),
       200,
     );
   }
@@ -146,7 +168,7 @@ Future<http.Response> _scenarioResponse(http.Request request) async {
 }
 
 /// The scenario city a request is for, as it is named in the fixture files.
-String _slugOf(Uri url) => scenarioCities
+String _slugOf(Uri url) => [...scenarioCities, scenarioSugarLand]
     .firstWhere(
       (scenarioCity) =>
           '${scenarioCity.latitude}' == url.queryParameters['latitude'],

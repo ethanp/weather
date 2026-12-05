@@ -5,7 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../model/city.dart';
 import '../../model/city_forecast.dart';
 import '../../providers/weather_providers.dart';
-import '../../services/saved_cities_store.dart';
+import '../../model/saved_cities.dart';
 import '../current_conditions_hero.dart';
 import '../current_metrics_grid.dart';
 import '../daily_forecast_list.dart';

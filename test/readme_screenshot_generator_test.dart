@@ -1,4 +1,5 @@
 import 'package:ethan_ui/ethan_ui.dart';
+import 'package:ethan_ui/testing.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -11,6 +12,14 @@ import 'scenario_app.dart';
 /// when the weather does. Regenerate with:
 ///
 ///     flutter test --update-goldens test/readme_screenshot_generator_test.dart
+/// A Mac window as the app is mostly used, drawn at the density the README
+/// screenshots use.
+EScreenFixture _macWindow(double height) => EScreenFixture.macWindow(
+  width: macWindowWidth,
+  height: height,
+  pixelRatio: 1.5,
+);
+
 void main() {
   setUpAll(() async {
     await ETheme.loadFontsForWidgetTests();
@@ -20,7 +29,7 @@ void main() {
     await launchScenarioApp(
       tester,
       savedCities: scenarioCities,
-      windowHeight: 960,
+      screen: _macWindow(960),
     );
 
     await expectLater(
@@ -35,20 +44,14 @@ void main() {
     await launchScenarioApp(
       tester,
       savedCities: scenarioCities,
-      windowHeight: 960,
+      screen: _macWindow(960),
     );
 
     final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
     await mouse.addPointer(location: Offset.zero);
     addTearDown(mouse.removePointer);
-    await mouse.moveTo(
-      tester.getCenter(
-        find.descendant(
-          of: find.byType(EListRow),
-          matching: find.text('Seattle'),
-        ),
-      ),
-    );
+    // The chart legend also says Seattle, above the table, so take the last.
+    await mouse.moveTo(tester.getCenter(find.text('Seattle').last));
     await tester.pump();
 
     await expectLater(
@@ -58,7 +61,11 @@ void main() {
   });
 
   testWidgets('first launch with no cities', (tester) async {
-    await launchScenarioApp(tester, savedCities: const [], windowHeight: 560);
+    await launchScenarioApp(
+      tester,
+      savedCities: const [],
+      screen: _macWindow(560),
+    );
 
     await expectLater(
       find.byType(MaterialApp),
@@ -70,7 +77,7 @@ void main() {
     await launchScenarioApp(
       tester,
       savedCities: scenarioCities.take(2).toList(),
-      windowHeight: 780,
+      screen: _macWindow(780),
     );
 
     await tester.tap(find.byTooltip('Add city'));
@@ -89,7 +96,7 @@ void main() {
     await launchScenarioApp(
       tester,
       savedCities: scenarioCities,
-      windowHeight: 1240,
+      screen: _macWindow(1240),
       home: const CityWeatherPage(city: scenarioChicago),
     );
 
@@ -103,7 +110,7 @@ void main() {
     await launchScenarioApp(
       tester,
       savedCities: scenarioCities,
-      windowHeight: 900,
+      screen: _macWindow(900),
       home: const CityWeatherPage(city: scenarioChicago),
     );
     await tester.drag(find.byType(ListView).first, const Offset(0, -4000));
