@@ -63,7 +63,7 @@ class const FeelsLikePortfolioChart({
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Text('Feels like · past week to next week', style: EText.cardTitle),
-          const SizedBox(height: ELayout.spaceSm),
+          ELayout.vSpace.sm,
           if (error != null)
             SizedBox(
               height: _chartHeight,
@@ -117,7 +117,7 @@ class const FeelsLikePortfolioChart({
               ),
           ],
         ),
-        const SizedBox(height: ELayout.spaceSm),
+        ELayout.vSpace.sm,
         SizedBox(
           height: _chartHeight,
           child: LayoutBuilder(
@@ -192,7 +192,7 @@ class const FeelsLikePortfolioChart({
             },
           ),
         ),
-        const SizedBox(height: ELayout.spaceXs),
+        ELayout.vSpace.xs,
         Text(
           'Striped swell on a line = rain, or snow in white · wider is heavier',
           style: EText.caption,

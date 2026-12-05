@@ -22,7 +22,7 @@ class const DailyForecastList({required final List<DailyForecast> daily})
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Text('10-day forecast', style: EText.cardTitle),
-          const SizedBox(height: ELayout.spaceSm),
+          ELayout.vSpace.sm,
           for (var index = 0; index < daily.length; index++)
             _dayRow(daily[index], index, windowLow, windowHigh),
         ],
@@ -70,9 +70,9 @@ class const DailyForecastList({required final List<DailyForecast> daily})
               style: EText.caption,
             ),
           ),
-          const SizedBox(width: ELayout.spaceSm),
+          ELayout.hSpace.sm,
           Expanded(child: _temperatureSpan(day, windowLow, windowHigh)),
-          const SizedBox(width: ELayout.spaceSm),
+          ELayout.hSpace.sm,
           SizedBox(
             width: 32,
             child: Text('${day.high.round()}°', style: EText.label.medium),

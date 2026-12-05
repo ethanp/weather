@@ -86,7 +86,7 @@ class const _MetricTile({
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(label, style: EText.caption),
-            const SizedBox(height: ELayout.spaceXs),
+            ELayout.vSpace.xs,
             Text(value, style: EText.headline.small),
             if (caption != null) Text(caption!, style: EText.caption),
           ],

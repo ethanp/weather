@@ -18,7 +18,7 @@ class const CurrentConditionsHero({
             size: 56,
             color: EColors.accentGlow,
           ),
-          const SizedBox(width: ELayout.spaceLg),
+          ELayout.hSpace.lg,
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -28,7 +28,7 @@ class const CurrentConditionsHero({
                   style: EText.headline.large.copyWith(fontSize: 56),
                 ),
                 Text(current.condition.label, style: EText.body.medium),
-                const SizedBox(height: ELayout.spaceXs),
+                ELayout.vSpace.xs,
                 Text(
                   'H:${today.high.round()}°  L:${today.low.round()}°  ·  '
                   'Feels like ${current.apparentTemperature.round()}°',

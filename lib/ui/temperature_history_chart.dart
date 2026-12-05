@@ -45,7 +45,7 @@ class _TemperatureHistoryChartState()
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Text('History', style: EText.cardTitle),
-          const SizedBox(height: ELayout.spaceSm),
+          ELayout.vSpace.sm,
           ref
               .watch(cityHistoryProvider(widget.city))
               .when(
@@ -78,7 +78,7 @@ class _TemperatureHistoryChartState()
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         _rangeSummary(visibleDays),
-        const SizedBox(height: ELayout.spaceSm),
+        ELayout.vSpace.sm,
         SizedBox(
           height: _chartHeight,
           child: Stack(
@@ -104,7 +104,7 @@ class _TemperatureHistoryChartState()
             ],
           ),
         ),
-        const SizedBox(height: ELayout.spaceSm),
+        ELayout.vSpace.sm,
         Wrap(
           spacing: ELayout.spaceXs,
           children: [

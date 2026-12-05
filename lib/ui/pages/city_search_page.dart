@@ -76,8 +76,7 @@ class _CitySearchPageState() extends ConsumerState<CitySearchPage> {
                     horizontal: ELayout.spaceLg,
                   ),
                   itemCount: cities.length,
-                  separatorBuilder: (_, _) =>
-                      const SizedBox(height: ELayout.spaceSm),
+                  separatorBuilder: (_, _) => ELayout.vSpace.sm,
                   itemBuilder: (context, index) => _cityRow(cities[index]),
                 ),
         );

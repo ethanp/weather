@@ -86,7 +86,35 @@ class _CitiesPageState() extends ConsumerState<CitiesPage> {
           cities: [currentCity, ...otherCities],
           highlightedCity: _hoveredCity,
         ),
-        const SizedBox(height: ELayout.spaceLg),
+        ELayout.vSpace.lg,
+        _cityTable(citiesBestFirst, currentCity),
+        ELayout.vSpace.xs,
+        Text(
+          'Rain is the 14-day total. Day and Night are average temperatures, '
+          '10am-8pm and 8pm-10am. Sunny, Cloudy and Rainy are daylight hours '
+          'over the 14 days. Under Score, 14d is each city\'s discomfort over those 14 '
+          'days and 1y is the same over the past year. Scores are in thousands of '
+          'points, rounded down; lower is better.',
+          style: EText.caption,
+        ),
+        ELayout.vSpace.lg,
+        Text(
+          'Weather data by Open-Meteo.com (CC BY 4.0)',
+          style: EText.caption,
+          textAlign: TextAlign.center,
+        ),
+      ],
+    );
+  }
+
+  /// Header and one row per city. Narrower than [_RowColumn.minTableWidth]
+  /// (a phone) the table keeps that width and scrolls sideways instead of
+  /// squeezing every figure into a few pixels.
+  Widget _cityTable(List<City> citiesBestFirst, City currentCity) {
+    final Widget table = Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
         const _RowColumnHeader(),
         for (final city in citiesBestFirst) ...[
           _CityRow(
@@ -110,24 +138,18 @@ class _CitiesPageState() extends ConsumerState<CitiesPage> {
               ),
             ),
           ),
-          const SizedBox(height: ELayout.spaceSm),
+          ELayout.vSpace.sm,
         ],
-        const SizedBox(height: ELayout.spaceXs),
-        Text(
-          'Rain is the 14-day total. Day and Night are average temperatures, '
-          '10am-8pm and 8pm-10am. Sunny, Cloudy and Rainy are daylight hours '
-          'over the 14 days. Under Score, 14d is each city\'s discomfort over those 14 '
-          'days and 1y is the same over the past year. Scores are in thousands of '
-          'points, rounded down; lower is better.',
-          style: EText.caption,
-        ),
-        const SizedBox(height: ELayout.spaceLg),
-        Text(
-          'Weather data by Open-Meteo.com (CC BY 4.0)',
-          style: EText.caption,
-          textAlign: TextAlign.center,
-        ),
       ],
+    );
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        if (constraints.maxWidth >= _RowColumn.minTableWidth) return table;
+        return SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          child: SizedBox(width: _RowColumn.minTableWidth, child: table),
+        );
+      },
     );
   }
 
@@ -190,7 +212,7 @@ enum _RowColumn({
   required final int flex,
   required final _ColumnGroup group,
 }) {
-  feelsLike(label: 'Feels', flex: 4, group: _ColumnGroup.conditions),
+  feelsLike(label: 'Feels', flex: 5, group: _ColumnGroup.conditions),
   rain(label: 'Rain', flex: 5, group: _ColumnGroup.conditions),
   dayAverage(label: 'Day', flex: 5, group: _ColumnGroup.averageTemperature),
   nightAverage(label: 'Night', flex: 5, group: _ColumnGroup.averageTemperature),
@@ -202,9 +224,13 @@ enum _RowColumn({
 
   /// Room for a name, then the figures. Shared by the header and every row
   /// so each figure sits under its label.
-  static const nameWidth = 130.0;
+  static const nameWidth = 110.0;
   static const nameGap = ELayout.spaceSm;
   static const actionsWidth = 44.0;
+
+  /// Narrowest width at which the figures stay readable; a narrower screen
+  /// scrolls the table sideways.
+  static const minTableWidth = 840.0;
 
   /// Width of a row's border plus its inner padding.
   static const rowInset = 1.0 + ELayout.spaceMd;
@@ -401,7 +427,7 @@ class const _CityRow({
           ),
         ),
         if (isCurrent) ...[
-          const SizedBox(width: ELayout.spaceXs),
+          ELayout.hSpace.xs,
           const Icon(Icons.star, size: 12, color: EColors.warning),
         ],
       ],

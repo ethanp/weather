@@ -23,7 +23,7 @@ class const HourlyForecastStrip({required final List<HourlyForecast> hourly})
           scrollDirection: Axis.horizontal,
           padding: const EdgeInsets.symmetric(horizontal: ELayout.spaceMd),
           itemCount: hourly.length,
-          separatorBuilder: (_, _) => const SizedBox(width: ELayout.spaceLg),
+          separatorBuilder: (_, _) => ELayout.hSpace.lg,
           itemBuilder: (context, index) => _hourColumn(hourly[index], index),
         ),
       ),

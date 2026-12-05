@@ -30,8 +30,7 @@ enum PrecipitationKind({
   /// snowing count as snow, not rain, so one hour never draws both swells.
   double inchesIn(HourlyTrendReading reading) {
     final bool isSnowing =
-        reading.snowfallInches >=
-        PrecipitationKind.snow.minMarkedInchesPerHour;
+        reading.snowfallInches >= PrecipitationKind.snow.minMarkedInchesPerHour;
     return switch (this) {
       rain => isSnowing ? 0 : reading.precipitationInches,
       snow => reading.snowfallInches,
