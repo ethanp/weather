@@ -19,6 +19,9 @@ import 'precipitation_swells_on_line.dart';
 /// city's 10am to 8pm lines up in the same columns. Because the cities are
 /// hours apart in real time, a dot on each line marks where that city is now.
 ///
+/// The time axis is stretched around now: the further a time is from now, the
+/// more squeezed it is, since the times near now matter most.
+///
 /// [cities] lists the current city first. Its line is the only gold one and
 /// is drawn fatter than the rest.
 ///
@@ -62,7 +65,7 @@ class const FeelsLikePortfolioChart({
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Text('Feels like · past week to next week', style: EText.cardTitle),
+          _title(),
           ELayout.vSpace.sm,
           if (error != null)
             SizedBox(
@@ -90,6 +93,35 @@ class const FeelsLikePortfolioChart({
     );
   }
 
+  /// The title, with an info icon whose tooltip says how to read the rain and
+  /// snow swells on the lines.
+  Widget _title() {
+    return Tooltip(
+      message: 'Striped swell on a line = rain, or snow in white. '
+          'Wider is heavier.',
+      triggerMode: TooltipTriggerMode.tap,
+      child: Text.rich(
+        const TextSpan(
+          children: [
+            TextSpan(text: 'Feels like · past week to next week'),
+            WidgetSpan(
+              alignment: PlaceholderAlignment.middle,
+              child: Padding(
+                padding: EdgeInsets.only(left: 4),
+                child: Icon(
+                  Icons.info_outline,
+                  size: 14,
+                  color: EColors.textSecondary,
+                ),
+              ),
+            ),
+          ],
+        ),
+        style: EText.cardTitle,
+      ),
+    );
+  }
+
   Widget _chart(Map<City, CityTrend> trendsByCity) {
     final allReadings = trendsByCity.values.expand((trend) => trend.readings);
     final DateTime start = allReadings
@@ -99,6 +131,11 @@ class const FeelsLikePortfolioChart({
         .map((reading) => reading.time)
         .reduce((latest, time) => time.isAfter(latest) ? time : latest);
     final cityList = trendsByCity.keys.toList();
+    // Dates far from now are squeezed together; the current city's now is the
+    // one the chart is centered on.
+    final dateFocus = EChartDateFocus(
+      date: trendsByCity[cityList.first]!.readingNow.time,
+    );
     double opacityOfCityAt(int index) =>
         highlightedCity == null || cityList[index] == highlightedCity
         ? 1
@@ -129,6 +166,7 @@ class const FeelsLikePortfolioChart({
                 end: end,
                 valueScale: valueScale,
                 leftPadding: _leftPadding,
+                dateFocus: dateFocus,
               );
               return Stack(
                 children: [
@@ -170,6 +208,7 @@ class const FeelsLikePortfolioChart({
                     start: start,
                     end: end,
                     leftPadding: _leftPadding,
+                    dateFocus: dateFocus,
                     annotations: [
                       for (var index = 0; index < cityList.length; index++)
                         for (final kind in PrecipitationKind.values)
@@ -191,19 +230,6 @@ class const FeelsLikePortfolioChart({
               );
             },
           ),
-        ),
-        ELayout.vSpace.xs,
-        Text(
-          'Striped swell on a line = rain, or snow in white · wider is heavier',
-          style: EText.caption,
-        ),
-        Text(
-          'Each line is on its own city\'s clock; the dot is where that city is now',
-          style: EText.caption,
-        ),
-        Text(
-          'Green is comfortable: 70-80° from 10am to 8pm, 55-70° otherwise',
-          style: EText.caption,
         ),
       ],
     );

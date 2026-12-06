@@ -30,7 +30,7 @@ void main() {
     );
   });
 
-  testWidgets('cities table scrolled to its score columns', (tester) async {
+  testWidgets('cities table scrolled to its last columns', (tester) async {
     await launchScenarioApp(
       tester,
       savedCities: [scenarioSugarLand],

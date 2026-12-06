@@ -99,23 +99,6 @@ class _CitiesPageState() extends ConsumerState<CitiesPage> {
         ),
         ELayout.vSpace.lg,
         _cityTable(citiesBestFirst, currentCity),
-        ELayout.vSpace.xs,
-        const EBulletList(
-          bullets: [
-            'Rain is the 14-day total.',
-            'Day and Night are average temperatures, 10am-8pm and 8pm-10am.',
-            'Sunny, Cloudy and Rainy are daylight hours over the 14 days.',
-            'Under Score, 14d is each city\'s discomfort over those 14 days '
-                'and 1y is the same over the past year.',
-            'Scores are in thousands of points, rounded down; lower is better.',
-          ],
-        ),
-        ELayout.vSpace.lg,
-        Text(
-          'Weather data by Open-Meteo.com (CC BY 4.0)',
-          style: EText.caption,
-          textAlign: TextAlign.center,
-        ),
       ],
     );
   }
@@ -216,11 +199,16 @@ class _CitiesPageState() extends ConsumerState<CitiesPage> {
 }
 
 /// Columns that belong together, titled once in the header.
-enum _ColumnGroup({required final String label}) {
+enum _ColumnGroup({required final String label, final String? explanation}) {
   conditions(label: 'Conditions'),
-  averageTemperature(label: 'Avg temp'),
-  daylightHours(label: 'Daylight hrs'),
-  score(label: 'Score');
+  score(label: 'Score'),
+  averageTemperature(
+    label: 'Avg temp',
+    explanation: 'Day is the average temperature from 10am to 8pm. '
+        'Night is the average from 8pm to 10am.\n\n'
+        'Weather data by Open-Meteo.com (CC BY 4.0)',
+  ),
+  daylightHours(label: 'Daylight hrs');
 
   List<_RowColumn> get columns =>
       _RowColumn.values.where((column) => column.group == this).toList();
@@ -473,19 +461,43 @@ class const _RowColumnHeader({
   }
 
   Widget _groupTitle(_ColumnGroup group) {
+    final String? explanation = group.explanation;
+    final Text title = Text.rich(
+      TextSpan(
+        children: [
+          TextSpan(text: group.label),
+          if (explanation != null)
+            const WidgetSpan(
+              alignment: PlaceholderAlignment.middle,
+              child: Padding(
+                padding: EdgeInsets.only(left: 2),
+                child: Icon(
+                  Icons.info_outline,
+                  size: 11,
+                  color: EColors.textSecondary,
+                ),
+              ),
+            ),
+        ],
+      ),
+      textAlign: TextAlign.center,
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+      style: EText.caption.copyWith(color: EColors.textSecondary),
+    );
     return Container(
       margin: const EdgeInsets.only(bottom: ELayout.spaceXs),
       padding: const EdgeInsets.only(bottom: 2),
       decoration: const BoxDecoration(
         border: Border(bottom: BorderSide(color: EColors.border)),
       ),
-      child: Text(
-        group.label,
-        textAlign: TextAlign.center,
-        maxLines: 1,
-        overflow: TextOverflow.ellipsis,
-        style: EText.caption.copyWith(color: EColors.textSecondary),
-      ),
+      child: explanation == null
+          ? title
+          : Tooltip(
+              message: explanation,
+              triggerMode: TooltipTriggerMode.tap,
+              child: title,
+            ),
     );
   }
 }
