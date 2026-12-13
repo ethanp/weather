@@ -10,9 +10,13 @@ Weather keeps a portfolio of cities and ranks them by how pleasant their weather
 
 **The chart** plots each city's *feels-like* temperature (air temperature adjusted for humidity, wind, and sun) hour by hour, past 7 days through next 7. The current city is the gold line. Striped swells on a line mark rain, or snow in white, and a wider swell is heavier. The background is green where it feels good (70-80° from 10am to 8pm, 55-70° at night), shading to blue when cold and red when hot.
 
-**The score** is how far each city strays from that green zone: every 10 minutes outside the zone adds 1 point per degree, summed. The **14d** score covers the past 7 days through the next 7, and cities are listed best first by it. The **1y** score is the same measure over the past 365 days, so it shows how a city usually feels rather than how this fortnight looks; it is worked out once a day per city and kept on the device. Both are shown in thousands of points, rounded down. Lower is better for both. The other columns, grouped in the header, show the numbers behind it: *Conditions* (feels-like now and 14-day rain), *Avg temp* (daytime 10am-8pm and overnight 8pm-10am), and *Daylight hrs* (hours that are sunny, cloudy, or rainy).
+**The score** is how far each city strays from that green zone: every 10 minutes outside the zone adds 1 point per degree, summed. The **14d** score covers the past 7 days through the next 7, and cities are listed best first by it until you pick another column. The **1y** score is the same measure over the past 365 days, so it shows how a city usually feels rather than how this fortnight looks; it is worked out once a day per city and kept on the device. Both are shown in thousands of points, rounded down. Lower is better for both. The other columns, grouped in the header, show the numbers behind it: *Conditions* (feels-like now and 14-day rain), *Avg temp* (daytime 10am-8pm and overnight 8pm-10am), and *Daylight hrs* (hours that are sunny, cloudy, or rainy).
 
 Hover a row to pick out its line: that city's line gets thicker and the others fade.
+
+**Sorting.** Tap any column label to order the rows by it: the first tap puts the highest figure first (the lowest for a score, since lower is better), and tapping again reverses. An arrow under the label shows the way. Cities still loading wait at the end.
+
+**On the chart.** The eye pill at the right of each row, beside the trash can, switches that city's line on or off the chart. It glows in the city's line color while the city is on the chart. Double-tapping a row does the same, which holds a single tap's open-the-city back for a moment to tell the two apart. The choice is saved with the city and syncs.
 
 ![Hovering the Seattle row](screenshots/hover-highlight.png)
 

@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:ethan_ui/ethan_ui.dart';
@@ -100,10 +101,7 @@ Future<void> launchScenarioApp(
           () => _ScenarioSavedCitiesNotifier(savedCities),
         ),
       ],
-      child: const EApp(
-        displayName: 'Weather',
-        home: ScenarioHome(),
-      ),
+      child: const EApp(displayName: 'Weather', home: ScenarioHome()),
     ),
   );
   await settleIncludingBackdrop(tester);
@@ -115,12 +113,35 @@ Future<void> launchScenarioApp(
 }
 
 /// The portfolio as the scenario saved it, with Chicago current, standing in
-/// for the synced database.
+/// for the synced database. Switching a city off the chart or back on is
+/// kept, as the database would keep it.
 class _ScenarioSavedCitiesNotifier(final List<City> _savedCities)
     extends SavedCitiesNotifier {
+  final Set<City> _citiesHiddenFromChart = {};
+  final StreamController<SavedCities> _changes =
+      StreamController<SavedCities>();
+
   @override
-  Stream<SavedCities> build() => Stream.value(
-    SavedCities(cities: _savedCities, currentCityId: scenarioChicago.id),
+  Stream<SavedCities> build() async* {
+    ref.onDispose(_changes.close);
+    yield _savedCitiesNow();
+    yield* _changes.stream;
+  }
+
+  @override
+  Future<void> setHiddenFromChart(City city, {required bool isHidden}) async {
+    if (isHidden) {
+      _citiesHiddenFromChart.add(city);
+    } else {
+      _citiesHiddenFromChart.remove(city);
+    }
+    _changes.add(_savedCitiesNow());
+  }
+
+  SavedCities _savedCitiesNow() => SavedCities(
+    cities: _savedCities,
+    currentCityId: scenarioChicago.id,
+    citiesHiddenFromChart: {..._citiesHiddenFromChart},
   );
 }
 

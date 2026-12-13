@@ -10,6 +10,7 @@ CREATE TABLE IF NOT EXISTS saved_cities (
     longitude DOUBLE PRECISION NOT NULL,
     sort_order INTEGER NOT NULL DEFAULT 0,
     is_current INTEGER NOT NULL DEFAULT 0,
+    is_hidden_from_chart INTEGER NOT NULL DEFAULT 0,
     created_at TEXT NOT NULL,
     updated_at TEXT NOT NULL,
     is_deleted INTEGER NOT NULL DEFAULT 0

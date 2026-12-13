@@ -33,8 +33,8 @@ class SavedCitiesDao(final PowerSyncDatabase _powerSync) {
     await tx.execute(
       'INSERT OR REPLACE INTO saved_cities '
       '(id, name, region, country, latitude, longitude, sort_order, '
-      'is_current, created_at, updated_at, is_deleted) '
-      'VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0)',
+      'is_current, is_hidden_from_chart, created_at, updated_at, is_deleted) '
+      'VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, 0)',
       [
         cityRowId,
         city.name,
@@ -76,6 +76,19 @@ class SavedCitiesDao(final PowerSyncDatabase _powerSync) {
     );
   }
 
+  /// Switches [city]'s line off the cities chart, or back on. The city stays
+  /// in the portfolio and its table row.
+  Future<void> setHiddenFromChart(City city, {required bool isHidden}) =>
+      _powerSync.execute(
+        'UPDATE saved_cities SET is_hidden_from_chart = ?, updated_at = ? '
+        'WHERE id = ?',
+        [
+          isHidden ? 1 : 0,
+          DateTime.now().toUtc().toIso8601String(),
+          '${city.id}',
+        ],
+      );
+
   static SavedCities _savedCitiesFrom(List<Map<String, dynamic>> cityRows) {
     final currentCityRow = cityRows
         .where((cityRow) => cityRow['is_current'] == 1)
@@ -85,6 +98,10 @@ class SavedCitiesDao(final PowerSyncDatabase _powerSync) {
       currentCityId: currentCityRow == null
           ? null
           : int.parse(currentCityRow['id'] as String),
+      citiesHiddenFromChart: cityRows
+          .where((cityRow) => cityRow['is_hidden_from_chart'] == 1)
+          .map(_cityFrom)
+          .toSet(),
     );
   }
 

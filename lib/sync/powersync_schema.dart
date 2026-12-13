@@ -10,6 +10,7 @@ const Schema weatherSchema = Schema([
     Column.real('longitude'),
     Column.integer('sort_order'),
     Column.integer('is_current'),
+    Column.integer('is_hidden_from_chart'),
     Column.text('created_at'),
     Column.text('updated_at'),
     Column.integer('is_deleted'),

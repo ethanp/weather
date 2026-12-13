@@ -22,13 +22,16 @@ import 'precipitation_swells_on_line.dart';
 /// The time axis is stretched around now: the further a time is from now, the
 /// more squeezed it is, since the times near now matter most.
 ///
-/// [cities] lists the current city first. Its line is the only gold one and
-/// is drawn fatter than the rest.
+/// [cities] lists every saved city, the current city first. Its line is the
+/// only gold one and is drawn fatter than the rest. Each city's color follows
+/// its place in [cities], so switching another city off the chart leaves the
+/// remaining lines their colors. [hiddenCities] are left off the chart.
 ///
 /// While [highlightedCity] is set (the pointer is over its row), its line is
 /// drawn thicker and every other city fades.
 class const FeelsLikePortfolioChart({
   required final List<City> cities,
+  final Set<City> hiddenCities = const {},
   final City? highlightedCity,
 }) extends ConsumerWidget {
   static const _chartHeight = 220.0;
@@ -47,7 +50,8 @@ class const FeelsLikePortfolioChart({
   /// city line may use either.
   static const _reservedColors = [_currentCityColor, EColors.mono];
 
-  static Color _colorOfCityAt(int index) => index == 0
+  /// The line color of the city at [index] in a chart's `cities`.
+  static Color lineColorOfCityAt(int index) => index == 0
       ? _currentCityColor
       : EChartSeriesColors.at(index - 1, reserved: _reservedColors);
 
@@ -55,7 +59,8 @@ class const FeelsLikePortfolioChart({
   Widget build(BuildContext context, WidgetRef ref) {
     final trendsByCity = {
       for (final city in cities)
-        city: ref.watch(cityFeelsLikeTrendProvider(city)),
+        if (!hiddenCities.contains(city))
+          city: ref.watch(cityFeelsLikeTrendProvider(city)),
     };
     final error = trendsByCity.values
         .where((trendAsync) => trendAsync.hasError)
@@ -67,7 +72,16 @@ class const FeelsLikePortfolioChart({
         children: [
           _title(),
           ELayout.vSpace.sm,
-          if (error != null)
+          if (trendsByCity.isEmpty)
+            const SizedBox(
+              height: _chartHeight,
+              child: EEmptyState(
+                title: 'No cities on the chart',
+                message: 'Switch a city on in the table below.',
+                icon: Icons.visibility_off_outlined,
+              ),
+            )
+          else if (error != null)
             SizedBox(
               height: _chartHeight,
               child: EEmptyState(
@@ -92,6 +106,8 @@ class const FeelsLikePortfolioChart({
       ),
     );
   }
+
+  Color _lineColorOf(City city) => lineColorOfCityAt(cities.indexOf(city));
 
   /// The title, with an info icon whose tooltip says how to read the rain and
   /// snow swells on the lines.
@@ -132,13 +148,17 @@ class const FeelsLikePortfolioChart({
         .map((reading) => reading.time)
         .reduce((latest, time) => time.isAfter(latest) ? time : latest);
     final cityList = trendsByCity.keys.toList();
+    final City? plottedHighlightedCity = cityList.contains(highlightedCity)
+        ? highlightedCity
+        : null;
     // Dates far from now are squeezed together; the current city's now is the
     // one the chart is centered on.
     final dateFocus = EChartDateFocus(
       date: trendsByCity[cityList.first]!.readingNow.time,
     );
     double opacityOfCityAt(int index) =>
-        highlightedCity == null || cityList[index] == highlightedCity
+        plottedHighlightedCity == null ||
+            cityList[index] == plottedHighlightedCity
         ? 1
         : _fadedOpacity;
     return Column(
@@ -150,7 +170,6 @@ class const FeelsLikePortfolioChart({
               _legendEntry(
                 cityList[index],
                 trendsByCity[cityList[index]]!,
-                index,
                 dimmed: opacityOfCityAt(index) < 1,
               ),
           ],
@@ -185,13 +204,13 @@ class const FeelsLikePortfolioChart({
                       for (var index = 0; index < cityList.length; index++)
                         EChartSeries.line(
                           id: cityList[index].name,
-                          color: _colorOfCityAt(index)
+                          color: _lineColorOf(cityList[index])
                               .withValues(alpha: opacityOfCityAt(index)),
                           strokeWidth:
-                              (index == 0
+                              (cityList[index] == cities.first
                                   ? _currentCityStrokeWidth
                                   : _otherCityStrokeWidth) +
-                              (cityList[index] == highlightedCity
+                              (cityList[index] == plottedHighlightedCity
                                   ? _highlightedExtraStrokeWidth
                                   : 0),
                           points: [
@@ -216,13 +235,13 @@ class const FeelsLikePortfolioChart({
                           PrecipitationSwellsOnLine(
                             kind: kind,
                             readings: trendsByCity[cityList[index]]!.readings,
-                            cityColor: _colorOfCityAt(index),
+                            cityColor: _lineColorOf(cityList[index]),
                             opacity: opacityOfCityAt(index),
                           ),
                       for (var index = 0; index < cityList.length; index++)
                         _CityNowDot(
                           readingNow: trendsByCity[cityList[index]]!.readingNow,
-                          color: _colorOfCityAt(index),
+                          color: _lineColorOf(cityList[index]),
                           opacity: opacityOfCityAt(index),
                         ),
                     ],
@@ -258,11 +277,10 @@ class const FeelsLikePortfolioChart({
 
   EChartLegendEntry _legendEntry(
     City city,
-    CityTrend trend,
-    int index, {
+    CityTrend trend, {
     required bool dimmed,
   }) {
-    final Color color = _colorOfCityAt(index);
+    final Color color = _lineColorOf(city);
     final HourlyTrendReading feelsLikeNow = trend.readingNow;
     return EChartLegendEntry(
       dimmed: dimmed,

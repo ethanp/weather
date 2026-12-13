@@ -12,14 +12,16 @@ import '../../model/comfort_period.dart';
 import '../../model/saved_cities.dart';
 import '../../providers/weather_providers.dart';
 import '../../providers/weather_refresh.dart';
+import '../chart_visibility_toggle.dart';
 import '../comfort_period_color.dart';
 import '../feels_like_portfolio_chart.dart';
 import '../weather_refresh_body.dart';
 import 'city_search_page.dart';
 import 'city_weather_page.dart';
 
-/// The portfolio of saved cities, best weather score (lowest) first. The
-/// chart above lists the current city first, for its gold line.
+/// The portfolio of saved cities, ordered by whichever column header the user
+/// last tapped: best 14-day weather score (lowest) first until then. The chart
+/// above lists the current city first, for its gold line.
 class const CitiesPage() extends ConsumerStatefulWidget {
   @override
   ConsumerState<CitiesPage> createState() => _CitiesPageState();
@@ -28,6 +30,10 @@ class const CitiesPage() extends ConsumerStatefulWidget {
 class _CitiesPageState() extends ConsumerState<CitiesPage> {
   /// The city whose row the pointer is over; the chart highlights its line.
   City? _hoveredCity;
+
+  /// The column the rows are ordered by, and whether highest comes first.
+  _RowColumn _sortColumn = _RowColumn.fortnightScore;
+  bool _isSortDescending = _RowColumn.fortnightScore.startsSortedDescending;
 
   /// How far the table is scrolled sideways, which the city names and the
   /// figure columns follow to keep the names in place.
@@ -105,16 +111,23 @@ class _CitiesPageState() extends ConsumerState<CitiesPage> {
     final otherCities = savedCities.cities
         .where((city) => city != currentCity)
         .toList();
-    final citiesBestFirst = _citiesBestScoreFirst(ref, savedCities.cities);
+    final chartCities = [currentCity, ...otherCities];
+    final citiesInSortOrder = _citiesInSortOrder(ref, savedCities.cities);
     return WeatherRefreshBody(
       onRefresh: refresh.refresh,
       children: [
         FeelsLikePortfolioChart(
-          cities: [currentCity, ...otherCities],
+          cities: chartCities,
+          hiddenCities: savedCities.citiesHiddenFromChart,
           highlightedCity: _hoveredCity,
         ),
         ELayout.vSpace.lg,
-        _cityTable(citiesBestFirst, currentCity),
+        _cityTable(
+          citiesInSortOrder,
+          currentCity,
+          chartCities: chartCities,
+          citiesHiddenFromChart: savedCities.citiesHiddenFromChart,
+        ),
       ],
     );
   }
@@ -122,8 +135,13 @@ class _CitiesPageState() extends ConsumerState<CitiesPage> {
   /// Header and one row per city. Narrower than [_TableLayout.minTableWidth]
   /// (a phone) the table keeps that width and scrolls sideways instead of
   /// squeezing every figure into a few pixels.
-  Widget _cityTable(List<City> citiesBestFirst, City currentCity) {
-    final tableLayout = _TableLayout.of(context, citiesBestFirst);
+  Widget _cityTable(
+    List<City> citiesInSortOrder,
+    City currentCity, {
+    required List<City> chartCities,
+    required Set<City> citiesHiddenFromChart,
+  }) {
+    final tableLayout = _TableLayout.of(context, citiesInSortOrder);
     final Widget table = Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -131,28 +149,37 @@ class _CitiesPageState() extends ConsumerState<CitiesPage> {
         _RowColumnHeader(
           tableLayout: tableLayout,
           tableScrollController: _tableScrollController,
+          sortColumn: _sortColumn,
+          isSortDescending: _isSortDescending,
+          onColumnSelected: _sortBy,
         ),
-        for (final city in citiesBestFirst) ...[
+        for (final city in citiesInSortOrder) ...[
           _CityRow(
             tableLayout: tableLayout,
             tableScrollController: _tableScrollController,
             city: city,
             isCurrent: city == currentCity,
+            isOnChart: !citiesHiddenFromChart.contains(city),
+            chartLineColor: FeelsLikePortfolioChart.lineColorOfCityAt(
+              chartCities.indexOf(city),
+            ),
             onHoverChanged: (isHovered) => setState(
               () => _hoveredCity = isHovered
                   ? city
                   : (_hoveredCity == city ? null : _hoveredCity),
             ),
             fortnightScoreColor: _scoreColorOf(
-              _fortnightScoreOf(ref, city),
-              citiesBestFirst.map(
-                (rankedCity) => _fortnightScoreOf(ref, rankedCity),
+              _figureOf(ref, city, _RowColumn.fortnightScore),
+              citiesInSortOrder.map(
+                (rankedCity) =>
+                    _figureOf(ref, rankedCity, _RowColumn.fortnightScore),
               ),
             ),
             yearScoreColor: _scoreColorOf(
-              _yearScoreOf(ref, city),
-              citiesBestFirst.map(
-                (rankedCity) => _yearScoreOf(ref, rankedCity),
+              _figureOf(ref, city, _RowColumn.yearScore),
+              citiesInSortOrder.map(
+                (rankedCity) =>
+                    _figureOf(ref, rankedCity, _RowColumn.yearScore),
               ),
             ),
           ),
@@ -173,23 +200,47 @@ class _CitiesPageState() extends ConsumerState<CitiesPage> {
     );
   }
 
-  /// Lowest 14-day discomfort score first. Cities whose trend has not loaded
-  /// yet wait at the end, then move into place as their scores arrive.
-  List<City> _citiesBestScoreFirst(WidgetRef ref, List<City> cities) {
-    double scoreOf(City city) =>
-        _fortnightScoreOf(ref, city) ?? double.infinity;
-    return [...cities]
-      ..sort((first, second) => scoreOf(first).compareTo(scoreOf(second)));
+  /// Tapping the column the rows are ordered by reverses them; tapping another
+  /// puts that column's best end first (lowest score, highest temperature).
+  void _sortBy(_RowColumn column) => setState(() {
+    if (column == _sortColumn) {
+      _isSortDescending = !_isSortDescending;
+      return;
+    }
+    _sortColumn = column;
+    _isSortDescending = column.startsSortedDescending;
+  });
+
+  /// Ordered by the sort column. Cities whose figure has not loaded yet wait at
+  /// the end either way, then move into place as it arrives. Equal figures
+  /// keep alphabetical order, so the order never depends on load order.
+  List<City> _citiesInSortOrder(WidgetRef ref, List<City> cities) {
+    final Map<City, double?> sortFigures = {
+      for (final city in cities) city: _figureOf(ref, city, _sortColumn),
+    };
+    return [...cities]..sort((first, second) {
+      final double? firstFigure = sortFigures[first];
+      final double? secondFigure = sortFigures[second];
+      if (firstFigure == null || secondFigure == null) {
+        if (firstFigure == secondFigure)
+          return first.name.compareTo(second.name);
+        return firstFigure == null ? 1 : -1;
+      }
+      final int byFigure = _isSortDescending
+          ? secondFigure.compareTo(firstFigure)
+          : firstFigure.compareTo(secondFigure);
+      return byFigure != 0 ? byFigure : first.name.compareTo(second.name);
+    });
   }
 
-  double? _fortnightScoreOf(WidgetRef ref, City city) => ref
-      .watch(cityFeelsLikeTrendProvider(city))
-      .value
-      ?.fortnightSummary
-      .discomfortScore;
-
-  double? _yearScoreOf(WidgetRef ref, City city) =>
-      ref.watch(cityPastYearScoreProvider(city)).value;
+  /// [city]'s number in [column], null while it is still loading.
+  double? _figureOf(WidgetRef ref, City city, _RowColumn column) {
+    if (column == _RowColumn.yearScore) {
+      return ref.watch(cityPastYearScoreProvider(city)).value;
+    }
+    final CityTrend? trend = ref.watch(cityFeelsLikeTrendProvider(city)).value;
+    return trend == null ? null : column.figureIn(trend);
+  }
 
   /// Green for the best score among [allScores] through red for the worst, so
   /// the ranking reads without comparing numbers. Null until two scores are
@@ -287,8 +338,37 @@ enum _RowColumn({
   /// Whether this column's figures are the bold score figures.
   bool get isScore => group == _ColumnGroup.score;
 
+  /// Sorting by this column puts its highest figure first. Not for a score,
+  /// where the lowest is the best.
+  bool get startsSortedDescending => !isScore;
+
+  /// This column's number for a city's [trend]; null for the one-year score,
+  /// which is not part of the trend.
+  double? figureIn(CityTrend trend) {
+    final FortnightSummary fortnight = trend.fortnightSummary;
+    return switch (this) {
+      feelsLike => trend.readingNow.feelsLikeTemperature,
+      rain => fortnight.totalPrecipitationInches,
+      dayAverage => fortnight.averageDaytimeTemperature,
+      nightAverage => fortnight.averageOvernightTemperature,
+      sunnyHours => fortnight.sunnyDaylightHours,
+      cloudyHours => fortnight.cloudyDaylightHours,
+      rainyHours => fortnight.rainyDaylightHours,
+      fortnightScore => fortnight.discomfortScore,
+      yearScore => null,
+    };
+  }
+
+  /// [figure] as the table shows it.
+  String format(double figure) => switch (this) {
+    feelsLike || dayAverage || nightAverage => '${figure.round()}°',
+    rain => '${figure.toStringAsFixed(1)} in',
+    sunnyHours || cloudyHours || rainyHours => '${figure.round()}',
+    fortnightScore || yearScore => '${(figure / 1000).truncate()}',
+  };
+
   static const nameGap = ELayout.spaceSm;
-  static const actionsWidth = 44.0;
+  static const actionsWidth = 80.0;
 
   /// A phone shows the table tighter than the Mac does: less space between
   /// groups, between rows and inside each row.
@@ -410,11 +490,18 @@ class const _TableLayout({
   }
 }
 
-/// Group titles and column labels, shown once above the rows.
+/// Group titles and column labels, shown once above the rows. Tapping a column
+/// label orders the rows by that column; the ordering column shows an arrow
+/// pointing the way the figures run, down for highest first.
 class const _RowColumnHeader({
   required final _TableLayout tableLayout,
   required final ScrollController tableScrollController,
+  required final _RowColumn sortColumn,
+  required final bool isSortDescending,
+  required final ValueChanged<_RowColumn> onColumnSelected,
 }) extends StatelessWidget {
+  static const _sortArrowSize = 10.0;
+
   @override
   Widget build(BuildContext context) {
     return Padding(
@@ -442,16 +529,48 @@ class const _RowColumnHeader({
     );
   }
 
-  /// A column's picture where it has one, else its label. Right-aligned like the
-  /// figures beneath it.
+  /// A column's picture where it has one, else its label, over the sort arrow
+  /// (its room is kept on every column so the header does not jump when the
+  /// ordering changes). Right-aligned like the figures beneath it.
   Widget _columnLabel(_RowColumn column) {
+    final bool isSortColumn = column == sortColumn;
+    return Tooltip(
+      message: 'Sort by ${column.label}',
+      child: InkWell(
+        onTap: () => onColumnSelected(column),
+        borderRadius: ELayout.borderRadius(ELayout.radiusSm),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.end,
+          children: [
+            _columnTitle(column, isSortColumn: isSortColumn),
+            SizedBox(
+              height: _sortArrowSize,
+              child: isSortColumn
+                  ? Icon(
+                      isSortDescending
+                          ? Icons.arrow_downward
+                          : Icons.arrow_upward,
+                      size: _sortArrowSize,
+                      color: EColors.accentGlow,
+                    )
+                  : null,
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _columnTitle(_RowColumn column, {required bool isSortColumn}) {
     if (column.glyphAsset == null) {
       return Text(
         column.label,
         textAlign: TextAlign.right,
         maxLines: 1,
         overflow: TextOverflow.ellipsis,
-        style: EText.caption,
+        style: EText.caption.copyWith(
+          color: isSortColumn ? EColors.accentGlow : null,
+        ),
       );
     }
     return Semantics(
@@ -524,6 +643,8 @@ class const _CityRow({
   required final ScrollController tableScrollController,
   required final City city,
   required final bool isCurrent,
+  required final bool isOnChart,
+  required final Color chartLineColor,
   required final ValueChanged<bool> onHoverChanged,
   required final Color? fortnightScoreColor,
   required final Color? yearScoreColor,
@@ -543,6 +664,9 @@ class const _CityRow({
       onActivated: () => Navigator.of(context).push<void>(
         MaterialPageRoute<void>(builder: (_) => CityWeatherPage(city: city)),
       ),
+      onDoubleActivated: () => ref
+          .read(savedCitiesProvider.notifier)
+          .setHiddenFromChart(city, isHidden: isOnChart),
       padding: EdgeInsets.symmetric(
         horizontal: _RowColumn.rowHorizontalPadding,
         vertical: _RowColumn.rowVerticalPadding,
@@ -585,6 +709,16 @@ class const _CityRow({
                     color: EColors.textMuted,
                   ),
                 ),
+                ELayout.hSpace.xs,
+                ChartVisibilityToggle(
+                  cityName: city.name,
+                  isOnChart: isOnChart,
+                  lineColor: chartLineColor,
+                  onChanged: (isNowOnChart) => ref
+                      .read(savedCitiesProvider.notifier)
+                      .setHiddenFromChart(city, isHidden: !isNowOnChart),
+                ),
+                ELayout.hSpace.xs,
                 const Icon(
                   Icons.chevron_right,
                   size: 14,
@@ -661,71 +795,45 @@ class const _CityRow({
     AsyncValue<CityTrend> trendAsync,
     AsyncValue<double> yearScoreAsync,
   ) {
-    if (column == _RowColumn.yearScore) {
-      return yearScoreAsync.hasValue
-          ? _scoreFigure(yearScoreAsync.requireValue, yearScoreColor)
-          : const SizedBox.shrink();
-    }
-    return trendAsync.hasValue
-        ? _figure(column, trendAsync.requireValue)
-        : const SizedBox.shrink();
-  }
-
-  Widget _scoreFigure(double score, Color? color) => Text(
-    '${(score / 1000).truncate()}',
-    textAlign: TextAlign.right,
-    maxLines: 1,
-    style: EText.label.medium.bold.copyWith(color: color),
-  );
-
-  Widget _figure(_RowColumn column, CityTrend trend) {
-    final FortnightSummary fortnight = trend.fortnightSummary;
-    if (column == _RowColumn.fortnightScore) {
-      return _scoreFigure(fortnight.discomfortScore, fortnightScoreColor);
-    }
-    final String figure = switch (column) {
-      _RowColumn.feelsLike =>
-        '${trend.readingNow.feelsLikeTemperature.round()}°',
-      _RowColumn.rain =>
-        '${fortnight.totalPrecipitationInches.toStringAsFixed(1)} in',
-      _RowColumn.dayAverage =>
-        '${fortnight.averageDaytimeTemperature.round()}°',
-      _RowColumn.nightAverage =>
-        '${fortnight.averageOvernightTemperature.round()}°',
-      _RowColumn.sunnyHours => '${fortnight.sunnyDaylightHours.round()}',
-      _RowColumn.cloudyHours => '${fortnight.cloudyDaylightHours.round()}',
-      _RowColumn.rainyHours => '${fortnight.rainyDaylightHours.round()}',
-      _RowColumn.fortnightScore || _RowColumn.yearScore => '',
-    };
+    final double? figure = column == _RowColumn.yearScore
+        ? yearScoreAsync.value
+        : trendAsync.value == null
+        ? null
+        : column.figureIn(trendAsync.requireValue);
+    if (figure == null) return const SizedBox.shrink();
     return Text(
-      figure,
+      column.format(figure),
       textAlign: TextAlign.right,
       maxLines: 1,
-      style: EText.label.medium.copyWith(
-        color: _temperatureColor(column, trend, fortnight),
-      ),
+      style: column.isScore
+          ? EText.label.medium.bold.copyWith(color: _scoreColorOf(column))
+          : EText.label.medium.copyWith(
+              color: _temperatureColor(column, trendAsync.requireValue),
+            ),
     );
   }
+
+  Color? _scoreColorOf(_RowColumn scoreColumn) =>
+      scoreColumn == _RowColumn.yearScore
+      ? yearScoreColor
+      : fortnightScoreColor;
 
   /// A temperature column's figure, colored as the chart colors that
   /// temperature; null for other columns. Feels-like follows whether it is
   /// daytime in the city right now.
-  Color? _temperatureColor(
-    _RowColumn column,
-    CityTrend trend,
-    FortnightSummary fortnight,
-  ) => switch (column) {
-    _RowColumn.feelsLike => ComfortPeriod.atHour(
-      trend.readingNow.time.hour,
-    ).colorOf(trend.readingNow.feelsLikeTemperature),
-    _RowColumn.dayAverage => ComfortPeriod.daytime.colorOf(
-      fortnight.averageDaytimeTemperature,
-    ),
-    _RowColumn.nightAverage => ComfortPeriod.overnight.colorOf(
-      fortnight.averageOvernightTemperature,
-    ),
-    _ => null,
-  };
+  Color? _temperatureColor(_RowColumn column, CityTrend trend) =>
+      switch (column) {
+        _RowColumn.feelsLike => ComfortPeriod.atHour(
+          trend.readingNow.time.hour,
+        ).colorOf(trend.readingNow.feelsLikeTemperature),
+        _RowColumn.dayAverage => ComfortPeriod.daytime.colorOf(
+          trend.fortnightSummary.averageDaytimeTemperature,
+        ),
+        _RowColumn.nightAverage => ComfortPeriod.overnight.colorOf(
+          trend.fortnightSummary.averageOvernightTemperature,
+        ),
+        _ => null,
+      };
 }
 
 /// How far the table is scrolled sideways; zero while it fits and does not scroll.

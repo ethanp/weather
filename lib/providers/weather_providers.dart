@@ -41,6 +41,10 @@ class SavedCitiesNotifier() extends StreamNotifier<SavedCities> {
   Future<void> removeCity(City city) async =>
       (await ref.read(savedCitiesDaoProvider.future)).removeCity(city);
 
+  Future<void> setHiddenFromChart(City city, {required bool isHidden}) async =>
+      (await ref.read(savedCitiesDaoProvider.future))
+          .setHiddenFromChart(city, isHidden: isHidden);
+
   Future<void> makeCurrent(City city) async =>
       (await ref.read(savedCitiesDaoProvider.future)).makeCurrent(city);
 }
