@@ -185,7 +185,9 @@ class OpenMeteoClient({
   }
 
   Future<Map<String, dynamic>> _getJson(Uri requestUri) async {
-    final response = await _http.get(requestUri);
+    final response = await _http
+        .get(requestUri)
+        .timeout(const Duration(seconds: 30));
     final body = jsonDecode(response.body) as Map<String, dynamic>;
     if (response.statusCode != 200) {
       throw OpenMeteoException(

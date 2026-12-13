@@ -97,7 +97,8 @@ class const FeelsLikePortfolioChart({
   /// snow swells on the lines.
   Widget _title() {
     return Tooltip(
-      message: 'Striped swell on a line = rain, or snow in white. '
+      message:
+          'Striped swell on a line = rain, or snow in white. '
           'Wider is heavier.',
       triggerMode: TooltipTriggerMode.tap,
       child: Text.rich(
@@ -337,21 +338,18 @@ class _CityNowDot({
 /// translucent so the lines show through.
 extension _ComfortPeriodTint on ComfortPeriod {
   static const _tintAlpha = 0.32;
-  static const _gradientSampleDegrees = 1.0;
 
   /// Warm at the top of the plot, cold at the bottom, matching [valueScale].
+  /// One color stop per anchor of the color ramp in view (plus the scale's two
+  /// ends), which reproduces the ramp exactly with at most
+  /// `DitheredGradientUniforms.maxColors` stops.
   LinearGradient gradientFor(EChartValueScale valueScale) {
     final double scaleMin = valueScale.min;
     final double scaleMax = valueScale.max;
-    final sampledDegrees = [
-      for (
-        var degrees = scaleMin;
-        degrees < scaleMax;
-        degrees += _gradientSampleDegrees
-      )
-        degrees,
-      scaleMax,
-    ];
+    final anchorDegreesInScale = colorAnchorDegrees
+        .where((degrees) => degrees > scaleMin && degrees < scaleMax)
+        .toList();
+    final sampledDegrees = [scaleMin, ...anchorDegreesInScale, scaleMax];
     return LinearGradient(
       begin: Alignment.bottomCenter,
       end: Alignment.topCenter,

@@ -8,7 +8,6 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import 'package:weather/app_identity.dart';
 import 'package:weather/model/city.dart';
 import 'package:weather/model/saved_cities.dart';
 import 'package:weather/providers/weather_providers.dart';
@@ -86,21 +85,23 @@ Future<void> launchScenarioApp(
   DateTime? capturedAtUtc,
   Widget home = const CitiesPage(),
 }) async {
+  final DateTime capturedAt = capturedAtUtc ?? scenarioCapturedAtUtc;
   screen.apply(tester);
   SharedPreferences.setMockInitialValues({});
 
   await tester.pumpWidget(
     ProviderScope(
       overrides: [
-        openMeteoClientProvider.overrideWithValue(
-          _scenarioClient(capturedAtUtc ?? scenarioCapturedAtUtc),
+        openMeteoClientProvider.overrideWithValue(_scenarioClient(capturedAt)),
+        todayProvider.overrideWithValue(
+          DateTime(capturedAt.year, capturedAt.month, capturedAt.day),
         ),
         savedCitiesProvider.overrideWith(
           () => _ScenarioSavedCitiesNotifier(savedCities),
         ),
       ],
       child: const EApp(
-        displayName: AppIdentity.displayName,
+        displayName: 'Weather',
         home: ScenarioHome(),
       ),
     ),

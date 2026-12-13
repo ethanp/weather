@@ -9,10 +9,12 @@ import 'package:material_ui/material_ui.dart';
 import '../../model/city.dart';
 import '../../model/city_forecast.dart';
 import '../../model/comfort_period.dart';
-import '../../providers/weather_providers.dart';
 import '../../model/saved_cities.dart';
-import '../feels_like_portfolio_chart.dart';
+import '../../providers/weather_providers.dart';
+import '../../providers/weather_refresh.dart';
 import '../comfort_period_color.dart';
+import '../feels_like_portfolio_chart.dart';
+import '../weather_refresh_body.dart';
 import 'city_search_page.dart';
 import 'city_weather_page.dart';
 
@@ -39,6 +41,7 @@ class _CitiesPageState() extends ConsumerState<CitiesPage> {
 
   @override
   Widget build(BuildContext context) {
+    final WeatherRefresh refresh = ref.watch(weatherRefreshProvider);
     final AsyncValue<SavedCities> savedCitiesAsync = ref.watch(
       savedCitiesProvider,
     );
@@ -56,13 +59,22 @@ class _CitiesPageState() extends ConsumerState<CitiesPage> {
       ),
       body: SafeArea(
         child: savedCitiesAsync.when(
-          loading: () => const ELoadingState(message: 'Loading cities …'),
-          error: (error, _) => EEmptyState(
-            title: 'Could not load cities',
-            message: '$error',
-            icon: Icons.error_outline,
+          loading: () => WeatherRefreshBody(
+            onRefresh: refresh.refresh,
+            status: const ELoadingState(message: 'Loading cities …'),
           ),
-          data: (savedCities) => _citiesBody(context, ref, savedCities),
+          error: (error, _) => WeatherRefreshBody(
+            onRefresh: () async {
+              ref.invalidate(savedCitiesProvider);
+            },
+            status: EEmptyState(
+              title: 'Could not load cities',
+              message: '$error',
+              icon: Icons.error_outline,
+            ),
+          ),
+          data: (savedCities) =>
+              _citiesBody(context, ref, savedCities, refresh),
         ),
       ),
     );
@@ -72,16 +84,20 @@ class _CitiesPageState() extends ConsumerState<CitiesPage> {
     BuildContext context,
     WidgetRef ref,
     SavedCities savedCities,
+    WeatherRefresh refresh,
   ) {
     if (savedCities.cities.isEmpty) {
-      return EEmptyState(
-        title: 'No cities yet',
-        message: 'Add a city to see its forecast, history, and conditions.',
-        icon: Icons.wb_sunny_outlined,
-        action: FilledButton.icon(
-          onPressed: () => _showCitySearchPage(context),
-          icon: const Icon(Icons.add, size: 16),
-          label: const Text('Add city'),
+      return WeatherRefreshBody(
+        onRefresh: refresh.refresh,
+        status: EEmptyState(
+          title: 'No cities yet',
+          message: 'Add a city to see its forecast, history, and conditions.',
+          icon: Icons.wb_sunny_outlined,
+          action: FilledButton.icon(
+            onPressed: () => _showCitySearchPage(context),
+            icon: const Icon(Icons.add, size: 16),
+            label: const Text('Add city'),
+          ),
         ),
       );
     }
@@ -90,8 +106,8 @@ class _CitiesPageState() extends ConsumerState<CitiesPage> {
         .where((city) => city != currentCity)
         .toList();
     final citiesBestFirst = _citiesBestScoreFirst(ref, savedCities.cities);
-    return ListView(
-      padding: const EdgeInsets.all(ELayout.spaceLg),
+    return WeatherRefreshBody(
+      onRefresh: refresh.refresh,
       children: [
         FeelsLikePortfolioChart(
           cities: [currentCity, ...otherCities],
@@ -204,7 +220,8 @@ enum _ColumnGroup({required final String label, final String? explanation}) {
   score(label: 'Score'),
   averageTemperature(
     label: 'Avg temp',
-    explanation: 'Day is the average temperature from 10am to 8pm. '
+    explanation:
+        'Day is the average temperature from 10am to 8pm. '
         'Night is the average from 8pm to 10am.\n\n'
         'Weather data by Open-Meteo.com (CC BY 4.0)',
   ),

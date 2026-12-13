@@ -4,18 +4,22 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../model/city.dart';
 import '../../model/city_forecast.dart';
-import '../../providers/weather_providers.dart';
 import '../../model/saved_cities.dart';
+import '../../providers/weather_providers.dart';
+import '../../providers/weather_refresh.dart';
 import '../current_conditions_hero.dart';
 import '../current_metrics_grid.dart';
 import '../daily_forecast_list.dart';
 import '../hourly_forecast_strip.dart';
 import '../temperature_history_chart.dart';
+import '../weather_refresh_body.dart';
 
 /// One city: current conditions, hourly and 10-day forecast, metrics, history.
 class const CityWeatherPage({required final City city}) extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final WeatherRefresh refresh = ref.watch(weatherRefreshProvider);
+    Future<void> refreshCity() => refresh.refresh(historyCity: city);
     final AsyncValue<CityForecast> forecastAsync = ref.watch(
       cityForecastProvider(city),
     );
@@ -39,31 +43,37 @@ class const CityWeatherPage({required final City city}) extends ConsumerWidget {
           ),
           IconButton(
             tooltip: 'Refresh',
-            onPressed: () {
-              ref.invalidate(cityForecastProvider(city));
-              ref.invalidate(cityHistoryProvider(city));
-            },
+            onPressed: refreshCity,
             icon: const Icon(Icons.refresh),
           ),
         ],
       ),
       body: SafeArea(
         child: forecastAsync.when(
-          loading: () => const ELoadingState(message: 'Loading forecast …'),
-          error: (error, _) => EEmptyState(
-            title: 'Could not load forecast',
-            message: '$error',
-            icon: Icons.cloud_off,
+          loading: () => WeatherRefreshBody(
+            onRefresh: refreshCity,
+            status: const ELoadingState(message: 'Loading forecast …'),
           ),
-          data: (forecast) => _forecastBody(forecast),
+          error: (error, _) => WeatherRefreshBody(
+            onRefresh: refreshCity,
+            status: EEmptyState(
+              title: 'Could not load forecast',
+              message: '$error',
+              icon: Icons.cloud_off,
+            ),
+          ),
+          data: (forecast) => _forecastBody(forecast, refreshCity),
         ),
       ),
     );
   }
 
-  Widget _forecastBody(CityForecast forecast) {
-    return ListView(
-      padding: const EdgeInsets.all(ELayout.spaceLg),
+  Widget _forecastBody(
+    CityForecast forecast,
+    Future<void> Function() refreshCity,
+  ) {
+    return WeatherRefreshBody(
+      onRefresh: refreshCity,
       children: [
         CurrentConditionsHero(current: forecast.current, today: forecast.today),
         ELayout.vSpace.lg,

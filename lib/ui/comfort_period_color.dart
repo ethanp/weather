@@ -1,4 +1,5 @@
 import 'package:ethan_ui/ethan_ui.dart';
+import 'package:ethan_utils/ethan_utils.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../model/comfort_period.dart';
@@ -24,6 +25,11 @@ extension ComfortPeriodColor on ComfortPeriod {
     _ColorAnchor(degrees: high, color: EColors.success),
     _ColorAnchor(degrees: high + _redDegreesAboveZone, color: EColors.danger),
   ];
+
+  /// The temperatures where the color changes direction; between two
+  /// neighbors it blends in a straight line, so a gradient needs only these.
+  List<double> get colorAnchorDegrees =>
+      _anchors.mapL((anchor) => anchor.degrees);
 
   /// Blends between the two anchors around [temperature]; beyond the first or
   /// last anchor the color stays at that anchor's.

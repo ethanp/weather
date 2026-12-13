@@ -45,16 +45,23 @@ class SavedCitiesNotifier() extends StreamNotifier<SavedCities> {
       (await ref.read(savedCitiesDaoProvider.future)).makeCurrent(city);
 }
 
+/// The start of today on the device's clock. Everything that counts back from
+/// today (history windows, the past-year score) reads this, so a test can pin
+/// the day instead of drifting with the real date.
+final todayProvider = Provider<DateTime>((ref) => DateTime.now().startOfDay);
+
 final cityForecastProvider = FutureProvider.autoDispose
     .family<CityForecast, City>(
-      (ref, city) => ref.watch(openMeteoClientProvider).fetchForecast(city),
+      (ref, city) => ref.recordWeatherUpdate(
+        ref.watch(openMeteoClientProvider).fetchForecast(city),
+      ),
     );
 
 /// Past 5 years of daily highs and lows for [city], ending 3 days ago because
 /// the archive lags real time.
 final cityHistoryProvider = FutureProvider.autoDispose
     .family<List<HistoricalDay>, City>((ref, city) {
-      final lastDay = DateTime.now().startOfDay.shiftedByDays(-3);
+      final lastDay = ref.watch(todayProvider).shiftedByDays(-3);
       return ref
           .watch(openMeteoClientProvider)
           .fetchHistory(
@@ -72,9 +79,11 @@ final citySearchProvider = FutureProvider.autoDispose
 /// Feels-like temperatures and rainfall for the past 7 days through the next 7.
 final cityFeelsLikeTrendProvider = FutureProvider.autoDispose
     .family<CityTrend, City>(
-      (ref, city) => ref
-          .watch(openMeteoClientProvider)
-          .fetchFeelsLikeTrend(city, pastDays: 7, forecastDays: 8),
+      (ref, city) => ref.recordWeatherUpdate(
+        ref
+            .watch(openMeteoClientProvider)
+            .fetchFeelsLikeTrend(city, pastDays: 7, forecastDays: 8),
+      ),
     );
 
 /// Discomfort score of the past 365 days for [city], ending 3 days ago because
@@ -82,7 +91,7 @@ final cityFeelsLikeTrendProvider = FutureProvider.autoDispose
 /// result is kept on the device (see [PastYearScoreCache]).
 final cityPastYearScoreProvider = FutureProvider.autoDispose
     .family<double, City>((ref, city) async {
-      final DateTime today = DateTime.now().startOfDay;
+      final DateTime today = ref.watch(todayProvider);
       final pastYearScoreCache = PastYearScoreCache(
         await SharedPreferences.getInstance(),
       );
@@ -103,3 +112,24 @@ final cityPastYearScoreProvider = FutureProvider.autoDispose
       await pastYearScoreCache.save(city, today, score);
       return score;
     });
+
+const _logger = ELogger('WeatherUpdateTime');
+
+extension _WeatherUpdateTime on Ref {
+  Future<T> recordWeatherUpdate<T>(Future<T> request) async {
+    final T weather = await request;
+    try {
+      final SharedPreferences preferences =
+          await SharedPreferences.getInstance();
+      if (!mounted) return weather;
+      final bool saved = await preferences.setInt(
+        'weather_last_updated_at',
+        DateTime.now().millisecondsSinceEpoch,
+      );
+      if (!saved) _logger.warn('Could not save the weather update time');
+    } catch (error, stack) {
+      _logger.warn('Could not save the weather update time', error, stack);
+    }
+    return weather;
+  }
+}

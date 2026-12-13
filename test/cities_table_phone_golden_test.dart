@@ -12,7 +12,7 @@ import 'scenario_app.dart';
 ///     flutter test --update-goldens test/cities_table_phone_golden_test.dart
 void main() {
   setUpAll(() async {
-    await ETheme.loadFontsForWidgetTests();
+    await ETheme.loadAssetsForWidgetTests();
   });
 
   testWidgets('cities table fits Ethan\'s iPhone', (tester) async {

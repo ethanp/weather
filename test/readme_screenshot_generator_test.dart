@@ -22,7 +22,7 @@ EScreenFixture _macWindow(double height) => EScreenFixture.macWindow(
 
 void main() {
   setUpAll(() async {
-    await ETheme.loadFontsForWidgetTests();
+    await ETheme.loadAssetsForWidgetTests();
   });
 
   testWidgets('portfolio ranked by weather score', (tester) async {
