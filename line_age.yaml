@@ -1,0 +1,36 @@
+# What Line age in Workbench counts in this repo, by what the code is for.
+# Only the paths listed here count, and each file goes to the first match.
+user_code:
+  Tests:
+    - test
+  Rank cities by comfort:
+    - lib/model/comfort_period.dart
+    - lib/model/discomfort_score.dart
+    - lib/services/past_year_score_cache.dart
+    - lib/ui/comfort_period_color.dart
+    - lib/ui/feels_like_portfolio_chart.dart
+    - lib/ui/precipitation_swells_on_line.dart
+    - lib/ui/chart_visibility_toggle.dart
+    - lib/ui/pages/cities_page.dart
+  One city's weather:
+    - lib/ui/pages/city_weather_page.dart
+    - lib/ui/current_*
+    - lib/ui/daily_forecast_list.dart
+    - lib/ui/hourly_forecast_strip.dart
+    - lib/ui/temperature_history_chart.dart
+  Keep a list of cities:
+    - lib/ui/pages/city_search_page.dart
+    - lib/model/city.dart
+    - lib/model/saved_cities.dart
+    - lib/services/saved_cities_dao.dart
+  Get the forecast:
+    - lib/services/open_meteo_client.dart
+    - lib/model
+    - lib/providers
+    - lib/ui/weather_refresh_body.dart
+  Saved data and sync:
+    - lib/sync
+    - db
+    - scripts
+  App shell and shared UI:
+    - lib
