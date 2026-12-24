@@ -7,7 +7,7 @@ class const WeatherRefreshBody({
   final Widget? status,
 }) extends StatelessWidget {
   @override
-  Widget build(BuildContext context) => RefreshIndicator(
+  Widget build(BuildContext context) => EPullToRefresh(
     onRefresh: onRefresh,
     child: status == null
         ? ListView(

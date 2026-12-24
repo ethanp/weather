@@ -221,7 +221,7 @@ class _TemperatureHistoryChartState()
               '${_dayFormat.format(day.date)} · H ${day.high.round()}° · '
               'L ${day.low.round()}° · '
               '${day.precipitationInches.toStringAsFixed(2)} in',
-              style: EText.caption,
+              style: EText.caption.inChartFont,
             ),
           ),
         ),

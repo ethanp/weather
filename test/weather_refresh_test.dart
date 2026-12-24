@@ -80,7 +80,7 @@ void main() {
               : const CitiesPage(),
         );
         final container = ProviderScope.containerOf(
-          tester.element(find.byType(RefreshIndicator)),
+          tester.element(find.byType(EPullToRefresh)),
         );
         final provider = detail
             ? cityForecastProvider(scenarioChicago)
