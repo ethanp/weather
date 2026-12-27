@@ -106,7 +106,7 @@ void main() {
     );
   });
 
-  testWidgets('a city five-year temperature history', (tester) async {
+  testWidgets('a city twenty-year temperature history', (tester) async {
     await launchScenarioApp(
       tester,
       savedCities: scenarioCities,
@@ -115,7 +115,7 @@ void main() {
     );
     await tester.drag(find.byType(ListView).first, const Offset(0, -4000));
     await settleIncludingBackdrop(tester);
-    await tester.tap(find.widgetWithText(EFilterChip, '5Y'));
+    await tester.tap(find.widgetWithText(EFilterChip, '20Y'));
     await settleIncludingBackdrop(tester);
 
     await expectLater(

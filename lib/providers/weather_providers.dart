@@ -1,12 +1,15 @@
 import 'package:ethan_sync/ethan_sync.dart';
 import 'package:ethan_utils/ethan_utils.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:path_provider/path_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../model/city.dart';
 import '../model/city_forecast.dart';
 import '../model/discomfort_score.dart';
+import '../model/history_range.dart';
 import '../model/saved_cities.dart';
+import '../services/city_history_cache.dart';
 import '../services/open_meteo_client.dart';
 import '../services/past_year_score_cache.dart';
 import '../services/saved_cities_dao.dart';
@@ -61,18 +64,31 @@ final cityForecastProvider = FutureProvider.autoDispose
       ),
     );
 
-/// Past 5 years of daily highs and lows for [city], ending 3 days ago because
-/// the archive lags real time.
+final cityHistoryCacheProvider = FutureProvider<CityHistoryCache>(
+  (ref) async => CityHistoryCache(await getApplicationCacheDirectory()),
+);
+
+/// Daily highs and lows for [city] over the longest [HistoryRange], ending 3
+/// days ago because the archive lags real time.
 final cityHistoryProvider = FutureProvider.autoDispose
-    .family<List<HistoricalDay>, City>((ref, city) {
-      final lastDay = ref.watch(todayProvider).shiftedByDays(-3);
-      return ref
-          .watch(openMeteoClientProvider)
-          .fetchHistory(
-            city,
-            firstDay: lastDay.shiftedByDays(-5 * 365),
-            lastDay: lastDay,
-          );
+    .family<List<HistoricalDay>, City>((ref, city) async {
+      final DateTime lastDay = ref.watch(todayProvider).shiftedByDays(-3);
+      final OpenMeteoClient openMeteoClient = ref.watch(
+        openMeteoClientProvider,
+      );
+      final CityHistoryCache historyCache = await ref.watch(
+        cityHistoryCacheProvider.future,
+      );
+      return historyCache.historyOf(
+        city,
+        firstDay: HistoryRange.values.last.firstDayThrough(lastDay),
+        lastDay: lastDay,
+        fetchFrom: (from) => openMeteoClient.fetchHistory(
+          city,
+          firstDay: from,
+          lastDay: lastDay,
+        ),
+      );
     });
 
 final citySearchProvider = FutureProvider.autoDispose

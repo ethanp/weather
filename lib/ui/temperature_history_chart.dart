@@ -8,19 +8,11 @@ import 'package:material_ui/material_ui.dart';
 
 import '../model/city.dart';
 import '../model/city_forecast.dart';
+import '../model/history_range.dart';
 import '../providers/weather_providers.dart';
 
-enum HistoryRange({
-  required final String chipLabel,
-  required final int dayCount,
-}) {
-  oneMonth(chipLabel: '1M', dayCount: 30),
-  threeMonths(chipLabel: '3M', dayCount: 91),
-  oneYear(chipLabel: '1Y', dayCount: 365),
-  fiveYears(chipLabel: '5Y', dayCount: 5 * 365),
-}
-
-/// Daily highs and lows over a chosen stretch of the past 5 years.
+/// Daily highs and lows over a stretch of the past 20 years, picked with a
+/// [HistoryRange] chip or by dragging the range scrubber under the chips.
 class const TemperatureHistoryChart({required final City city})
     extends ConsumerStatefulWidget {
   @override
@@ -35,7 +27,10 @@ class _TemperatureHistoryChartState()
   static const _lowSeriesId = 'low';
   static const _chartHeight = 220.0;
 
-  HistoryRange _range = HistoryRange.oneYear;
+  HistoryRange _presetRange = HistoryRange.oneYear;
+
+  /// What the scrubber was dragged to; null while a chip's range shows.
+  EChartVisibleRange? _scrubbedRange;
   EChartSelectedPoint<DateTime>? _selectedPoint;
 
   @override
@@ -69,60 +64,113 @@ class _TemperatureHistoryChartState()
   }
 
   Widget _historyBody(List<HistoricalDay> allDays) {
-    final DateTime lastDay = allDays.last.date;
-    final DateTime firstVisibleDay = lastDay.shiftedByDays(1 - _range.dayCount);
-    final visibleDays = allDays
-        .where((day) => !day.date.isBefore(firstVisibleDay))
+    final DateTime earliest = allDays.first.date;
+    final DateTime latest = allDays.last.date;
+    final EChartVisibleRange visible =
+        _scrubbedRange?.clampedTo(earliest: earliest, latest: latest) ??
+        _presetRange.rangeThrough(earliest: earliest, latest: latest);
+    final List<HistoricalDay> visibleDays = allDays
+        .where(
+          (day) =>
+              !day.date.isBefore(visible.start) &&
+              !day.date.isAfter(visible.end),
+        )
         .toList();
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         _rangeSummary(visibleDays),
         ELayout.vSpace.sm,
-        SizedBox(
-          height: _chartHeight,
-          child: Stack(
-            children: [
-              EChart<DateTime>(
-                series: [
-                  _temperatureLine(_highSeriesId, visibleDays, EColors.warning),
-                  _temperatureLine(
-                    _lowSeriesId,
-                    visibleDays,
-                    EColors.accentGlow,
-                  ),
-                ],
-                valueScale: _temperatureScale(visibleDays),
-                start: firstVisibleDay,
-                end: lastDay,
-                leftPadding: 40,
-                selectedPoint: _selectedPoint,
-                onPointSelected: (point) =>
-                    setState(() => _selectedPoint = point),
-              ),
-              if (_selectedPoint != null) _selectedDayCaption(visibleDays),
-            ],
-          ),
-        ),
+        _temperatureChart(visibleDays, visible),
         ELayout.vSpace.sm,
-        Wrap(
-          spacing: ELayout.spaceXs,
-          children: [
-            for (final range in HistoryRange.values)
-              EFilterChip(
-                label: range.chipLabel,
-                color: EColors.accentGlow,
-                compact: true,
-                selected: range == _range,
-                onActivated: () => setState(() {
-                  _range = range;
-                  _selectedPoint = null;
-                }),
-              ),
-          ],
-        ),
+        _rangeChips(allDays, visible),
+        ELayout.vSpace.xs,
+        _rangeScrubber(allDays, visible),
       ],
     );
+  }
+
+  Widget _temperatureChart(
+    List<HistoricalDay> visibleDays,
+    EChartVisibleRange visible,
+  ) {
+    return SizedBox(
+      height: _chartHeight,
+      child: Stack(
+        children: [
+          EChart<DateTime>(
+            series: [
+              _temperatureLine(_highSeriesId, visibleDays, EColors.warning),
+              _temperatureLine(_lowSeriesId, visibleDays, EColors.accentGlow),
+            ],
+            valueScale: _temperatureScale(visibleDays),
+            start: visible.start,
+            end: visible.end,
+            leftPadding: 40,
+            selectedPoint: _selectedPoint,
+            onPointSelected: (point) => setState(() => _selectedPoint = point),
+          ),
+          if (_selectedPoint != null) _selectedDayCaption(visibleDays),
+        ],
+      ),
+    );
+  }
+
+  Widget _rangeChips(List<HistoricalDay> allDays, EChartVisibleRange visible) {
+    return Wrap(
+      spacing: ELayout.spaceXs,
+      runSpacing: ELayout.spaceXs,
+      children: [
+        for (final range in HistoryRange.values)
+          EFilterChip(
+            label: range.chipLabel,
+            color: EColors.accentGlow,
+            compact: true,
+            selected:
+                range.rangeThrough(
+                  earliest: allDays.first.date,
+                  latest: allDays.last.date,
+                ) ==
+                visible,
+            onActivated: () => setState(() {
+              _presetRange = range;
+              _scrubbedRange = null;
+              _selectedPoint = null;
+            }),
+          ),
+      ],
+    );
+  }
+
+  Widget _rangeScrubber(
+    List<HistoricalDay> allDays,
+    EChartVisibleRange visible,
+  ) {
+    return EChartAllTimeRangeScrubber(
+      rangeStart: allDays.first.date,
+      rangeEnd: allDays.last.date,
+      samples: _highsAboveColdest(allDays),
+      lineColor: EColors.warning,
+      dateSpacing: EChartScrubberDateSpacing.magnifiedAroundVisibleRange,
+      visible: visible,
+      onVisibleRangeChanged: (range) => setState(() {
+        _scrubbedRange = range;
+        _selectedPoint = null;
+      }),
+    );
+  }
+
+  /// The daily highs the scrubber draws, measured up from the coldest one, so
+  /// the swing of the seasons uses its whole height and below-zero highs stay
+  /// on it.
+  List<EChartAllTimeRangeSample> _highsAboveColdest(
+    List<HistoricalDay> allDays,
+  ) {
+    final double coldestHigh = allDays.map((day) => day.high).reduce(math.min);
+    return [
+      for (final day in allDays)
+        EChartAllTimeRangeSample(date: day.date, value: day.high - coldestHigh),
+    ];
   }
 
   Widget _rangeSummary(List<HistoricalDay> visibleDays) {

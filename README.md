@@ -34,7 +34,7 @@ Tap a row for current conditions, the next 24 hours, a 10-day forecast, and read
 
 ![A city's forecast](screenshots/city-forecast.png)
 
-Further down, the history chart shows daily highs and lows over 1 month, 3 months, 1 year, or 5 years, with the range's average high, average low, and total precipitation.
+Further down, the history chart shows daily highs and lows over 1 month, 3 months, 1, 5, 10, or 20 years, or any stretch of the past 20 years dragged out on the range scrubber under those buttons, with the range's average high, average low, and total precipitation.
 
 ![A city's five-year history](screenshots/city-history.png)
 
