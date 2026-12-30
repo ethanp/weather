@@ -1,3 +1,4 @@
+import 'package:ethan_sync/ethan_sync.dart';
 import 'package:ethan_utils/ethan_utils.dart';
 import 'package:powersync/powersync.dart';
 
@@ -30,24 +31,20 @@ class SavedCitiesDao(final PowerSyncDatabase _powerSync) {
       'FROM saved_cities WHERE is_deleted = 0',
     );
     final String nowIso = DateTime.now().toUtc().toIso8601String();
-    await tx.execute(
-      'INSERT OR REPLACE INTO saved_cities '
-      '(id, name, region, country, latitude, longitude, sort_order, '
-      'is_current, is_hidden_from_chart, created_at, updated_at, is_deleted) '
-      'VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, 0)',
-      [
-        cityRowId,
-        city.name,
-        city.region,
-        city.country,
-        city.latitude,
-        city.longitude,
-        portfolioRow['next_sort_order'],
-        portfolioRow['has_current_city'] == 0 ? 1 : 0,
-        nowIso,
-        nowIso,
-      ],
-    );
+    await tx.upsert('saved_cities', {
+      'id': cityRowId,
+      'name': city.name,
+      'region': city.region,
+      'country': city.country,
+      'latitude': city.latitude,
+      'longitude': city.longitude,
+      'sort_order': portfolioRow['next_sort_order'],
+      'is_current': portfolioRow['has_current_city'] == 0 ? 1 : 0,
+      'is_hidden_from_chart': 0,
+      'created_at': nowIso,
+      'updated_at': nowIso,
+      'is_deleted': 0,
+    });
   });
 
   /// Removes [city]; if it was current, the first remaining city becomes current.
