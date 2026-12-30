@@ -58,7 +58,7 @@ void main() {
     await tester.tapAt(nameArea);
     await tester.pump(const Duration(milliseconds: 50));
     await tester.tapAt(nameArea);
-    await settleIncludingBackdrop(tester);
+    await settleWithRealFileAccess(tester);
   }
 
   group('chart visibility', () {
@@ -77,12 +77,12 @@ void main() {
       expect(namesShownFor(phoenix), 2);
 
       await tester.tap(find.byTooltip('Hide Phoenix from the chart'));
-      await settleIncludingBackdrop(tester);
+      await settleWithRealFileAccess(tester);
       expect(namesShownFor(phoenix), 1);
       expect(find.byTooltip('Show Phoenix on the chart'), findsOneWidget);
 
       await tester.tap(find.byTooltip('Show Phoenix on the chart'));
-      await settleIncludingBackdrop(tester);
+      await settleWithRealFileAccess(tester);
       expect(namesShownFor(phoenix), 2);
     });
 
@@ -107,7 +107,7 @@ void main() {
       await launchMacWindow(tester);
 
       await tester.tap(find.byTooltip('Hide Chicago from the chart'));
-      await settleIncludingBackdrop(tester);
+      await settleWithRealFileAccess(tester);
 
       expect(namesShownFor(scenarioChicago), 1);
       expect(tester.takeException(), isNull);
@@ -118,7 +118,7 @@ void main() {
 
       for (final city in scenarioCities) {
         await tester.tap(find.byTooltip('Hide ${city.name} from the chart'));
-        await settleIncludingBackdrop(tester);
+        await settleWithRealFileAccess(tester);
       }
 
       expect(find.text('No cities on the chart'), findsOneWidget);
@@ -175,7 +175,7 @@ void main() {
       );
 
       await tester.tap(find.byTooltip('Sort by Rain'));
-      await settleIncludingBackdrop(tester);
+      await settleWithRealFileAccess(tester);
       final List<City> rainiestFirst = citiesInRowOrder(tester);
       expect(
         isOrdered(rainiestFirst.map(rainOf).toList(), descending: true),
@@ -183,7 +183,7 @@ void main() {
       );
 
       await tester.tap(find.byTooltip('Sort by Rain'));
-      await settleIncludingBackdrop(tester);
+      await settleWithRealFileAccess(tester);
       final List<City> driestFirst = citiesInRowOrder(tester);
       expect(
         isOrdered(driestFirst.map(rainOf).toList(), descending: false),
@@ -197,10 +197,10 @@ void main() {
     ) async {
       await launchMacWindow(tester);
       await tester.tap(find.byTooltip('Sort by Feels'));
-      await settleIncludingBackdrop(tester);
+      await settleWithRealFileAccess(tester);
 
       await tester.tap(find.byTooltip('Sort by 14d'));
-      await settleIncludingBackdrop(tester);
+      await settleWithRealFileAccess(tester);
 
       final scores = citiesInRowOrder(tester)
           .map(

@@ -113,11 +113,11 @@ Future<void> launchScenarioApp(
       child: const EApp(displayName: 'Weather', home: ScenarioHome()),
     ),
   );
-  await settleIncludingBackdrop(tester);
+  await settleWithRealFileAccess(tester);
   if (home is! CitiesPage) {
     Navigator.of(tester.element(find.byType(CitiesPage)))
         .push<void>(MaterialPageRoute<void>(builder: (_) => home));
-    await settleIncludingBackdrop(tester);
+    await settleWithRealFileAccess(tester);
   }
 }
 
@@ -159,15 +159,15 @@ class const ScenarioHome() extends StatelessWidget {
   Widget build(BuildContext context) => const CitiesPage();
 }
 
-/// Lets fetches resolve, then gives the dithered backdrop gradients time to
-/// finish. Each renders on a real isolate and decodes in the engine, and each
-/// of those two steps needs real time to pass and then a pump to resume the
-/// widget, so this alternates the two a few times.
-Future<void> settleIncludingBackdrop(WidgetTester tester) async {
+/// Lets fetches and the history cache's file reads and writes finish. They
+/// take real time, which a widget test's clock does not pass, and each may
+/// start the next, so this alternates real time and frames. Three rounds: each
+/// settle moves the fake clock, which the refresh timer also runs on.
+Future<void> settleWithRealFileAccess(WidgetTester tester) async {
   await tester.pumpAndSettle();
   for (var round = 0; round < 3; round++) {
     await tester.runAsync(
-      () => Future<void>.delayed(const Duration(seconds: 2)),
+      () => Future<void>.delayed(const Duration(milliseconds: 150)),
     );
     await tester.pumpAndSettle();
   }

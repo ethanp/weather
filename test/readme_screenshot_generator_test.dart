@@ -84,7 +84,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.enterText(find.byType(TextField), 'Portland');
     await tester.pump(const Duration(milliseconds: 400));
-    await settleIncludingBackdrop(tester);
+    await settleWithRealFileAccess(tester);
 
     await expectLater(
       find.byType(MaterialApp),
@@ -114,9 +114,9 @@ void main() {
       home: const CityWeatherPage(city: scenarioChicago),
     );
     await tester.drag(find.byType(ListView).first, const Offset(0, -4000));
-    await settleIncludingBackdrop(tester);
+    await settleWithRealFileAccess(tester);
     await tester.tap(find.widgetWithText(EFilterChip, '20Y'));
-    await settleIncludingBackdrop(tester);
+    await settleWithRealFileAccess(tester);
 
     await expectLater(
       find.byType(MaterialApp),
