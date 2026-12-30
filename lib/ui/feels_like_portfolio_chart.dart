@@ -66,12 +66,13 @@ class const FeelsLikePortfolioChart({
         .where((trendAsync) => trendAsync.hasError)
         .firstOrNull
         ?.error;
-    return ECard(
+    return EPanel(
+      title: 'Feels like',
+      subtitle: 'Past week to next week',
+      status: _swellHelp(),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          _title(),
-          ELayout.vSpace.sm,
           if (trendsByCity.isEmpty)
             const SizedBox(
               height: _chartHeight,
@@ -109,33 +110,15 @@ class const FeelsLikePortfolioChart({
 
   Color _lineColorOf(City city) => lineColorOfCityAt(cities.indexOf(city));
 
-  /// The title, with an info icon whose tooltip says how to read the rain and
-  /// snow swells on the lines.
-  Widget _title() {
-    return Tooltip(
+  /// An info icon whose tooltip says how to read the rain and snow swells on
+  /// the lines.
+  Widget _swellHelp() {
+    return const Tooltip(
       message:
           'Striped swell on a line = rain, or snow in white. '
           'Wider is heavier.',
       triggerMode: TooltipTriggerMode.tap,
-      child: Text.rich(
-        const TextSpan(
-          children: [
-            TextSpan(text: 'Feels like · past week to next week'),
-            WidgetSpan(
-              alignment: PlaceholderAlignment.middle,
-              child: Padding(
-                padding: EdgeInsets.only(left: 4),
-                child: Icon(
-                  Icons.info_outline,
-                  size: 14,
-                  color: EColors.textSecondary,
-                ),
-              ),
-            ),
-          ],
-        ),
-        style: EText.cardTitle,
-      ),
+      child: Icon(Icons.info_outline, size: 14, color: EColors.textSecondary),
     );
   }
 

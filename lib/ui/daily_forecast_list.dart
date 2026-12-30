@@ -17,12 +17,11 @@ class const DailyForecastList({required final List<DailyForecast> daily})
   Widget build(BuildContext context) {
     final double windowLow = daily.map((day) => day.low).reduce(math.min);
     final double windowHigh = daily.map((day) => day.high).reduce(math.max);
-    return ECard(
+    return EPanel(
+      title: '10-day forecast',
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Text('10-day forecast', style: EText.cardTitle),
-          ELayout.vSpace.sm,
           for (var index = 0; index < daily.length; index++)
             _dayRow(daily[index], index, windowLow, windowHigh),
         ],

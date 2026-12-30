@@ -35,12 +35,11 @@ class _TemperatureHistoryChartState()
 
   @override
   Widget build(BuildContext context) {
-    return ECard(
+    return EPanel(
+      title: 'History',
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Text('History', style: EText.cardTitle),
-          ELayout.vSpace.sm,
           ref
               .watch(cityHistoryProvider(widget.city))
               .when(
