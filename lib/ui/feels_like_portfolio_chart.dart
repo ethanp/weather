@@ -284,14 +284,7 @@ class const FeelsLikePortfolioChart({
     final HourlyTrendReading feelsLikeNow = trend.readingNow;
     return EChartLegendEntry(
       dimmed: dimmed,
-      swatch: Container(
-        width: 10,
-        height: 10,
-        decoration: BoxDecoration(
-          color: color,
-          borderRadius: BorderRadius.circular(2),
-        ),
-      ),
+      swatch: EChartLegendSwatch(color),
       label: city.name,
       value: '${feelsLikeNow.feelsLikeTemperature.round()}°',
       labelStyle: EText.caption.copyWith(color: color),

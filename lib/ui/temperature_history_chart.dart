@@ -194,14 +194,7 @@ class _TemperatureHistoryChartState()
 
   EChartLegendEntry _legendEntry(String label, String value, Color color) {
     return EChartLegendEntry(
-      swatch: Container(
-        width: 10,
-        height: 10,
-        decoration: BoxDecoration(
-          color: color,
-          borderRadius: BorderRadius.circular(2),
-        ),
-      ),
+      swatch: EChartLegendSwatch(color),
       label: label,
       value: value,
       labelStyle: EText.caption.copyWith(color: color),
@@ -253,27 +246,10 @@ class _TemperatureHistoryChartState()
     final HistoricalDay day = visibleDays.firstWhere(
       (visibleDay) => visibleDay.date == selected.pointId,
     );
-    return Align(
-      alignment: Alignment.topCenter,
-      child: Padding(
-        padding: const EdgeInsets.only(top: 4),
-        child: DecoratedBox(
-          decoration: BoxDecoration(
-            color: EColors.backgroundLift.withValues(alpha: 0.92),
-            borderRadius: ELayout.borderRadiusSm,
-            border: Border.all(color: EColors.border),
-          ),
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-            child: Text(
-              '${_dayFormat.format(day.date)} · H ${day.high.round()}° · '
-              'L ${day.low.round()}° · '
-              '${day.precipitationInches.toStringAsFixed(2)} in',
-              style: EText.caption.inChartFont,
-            ),
-          ),
-        ),
-      ),
+    return EChartHoverCaption(
+      '${_dayFormat.format(day.date)} · H ${day.high.round()}° · '
+      'L ${day.low.round()}° · '
+      '${day.precipitationInches.toStringAsFixed(2)} in',
     );
   }
 }
