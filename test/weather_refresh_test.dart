@@ -65,7 +65,7 @@ void main() {
     await tester.pump(const Duration(minutes: 2));
     await tester.pump();
     expect(container.read(trend).requireValue, isNot(same(resumed)));
-  });
+  }, tags: 'smoke');
 
   for (final bool detail in [false, true]) {
     testWidgets(
