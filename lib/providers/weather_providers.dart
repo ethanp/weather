@@ -1,3 +1,4 @@
+import 'package:clock/clock.dart';
 import 'package:ethan_sync/ethan_sync.dart';
 import 'package:ethan_utils/ethan_utils.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -55,7 +56,7 @@ class SavedCitiesNotifier() extends StreamNotifier<SavedCities> {
 /// The start of today on the device's clock. Everything that counts back from
 /// today (history windows, the past-year score) reads this, so a test can pin
 /// the day instead of drifting with the real date.
-final todayProvider = Provider<DateTime>((ref) => DateTime.now().startOfDay);
+final todayProvider = Provider<DateTime>((ref) => clock.now().startOfDay);
 
 final cityForecastProvider = FutureProvider.autoDispose
     .family<CityForecast, City>(
@@ -144,7 +145,7 @@ extension _WeatherUpdateTime on Ref {
       if (!mounted) return weather;
       final bool saved = await preferences.setInt(
         'weather_last_updated_at',
-        DateTime.now().millisecondsSinceEpoch,
+        clock.now().millisecondsSinceEpoch,
       );
       if (!saved) _logger.warn('Could not save the weather update time');
     } catch (error, stack) {

@@ -1,3 +1,4 @@
+import 'package:clock/clock.dart';
 import 'package:ethan_sync/ethan_sync.dart';
 import 'package:ethan_utils/ethan_utils.dart';
 import 'package:powersync/powersync.dart';
@@ -30,7 +31,7 @@ class SavedCitiesDao(final PowerSyncDatabase _powerSync) {
       'COALESCE(MAX(is_current), 0) AS has_current_city '
       'FROM saved_cities WHERE is_deleted = 0',
     );
-    final String nowIso = DateTime.now().toUtc().toIso8601String();
+    final String nowIso = clock.now().toUtc().toIso8601String();
     await tx.upsert('saved_cities', {
       'id': cityRowId,
       'name': city.name,
@@ -49,7 +50,7 @@ class SavedCitiesDao(final PowerSyncDatabase _powerSync) {
 
   /// Removes [city]; if it was current, the first remaining city becomes current.
   Future<void> removeCity(City city) => _powerSync.writeTransaction((tx) async {
-    final String nowIso = DateTime.now().toUtc().toIso8601String();
+    final String nowIso = clock.now().toUtc().toIso8601String();
     await tx.execute(
       'UPDATE saved_cities SET is_deleted = 1, is_current = 0, updated_at = ? '
       'WHERE id = ?',
@@ -69,7 +70,7 @@ class SavedCitiesDao(final PowerSyncDatabase _powerSync) {
     await _powerSync.execute(
       'UPDATE saved_cities SET is_current = (id = ?), updated_at = ? '
       'WHERE is_deleted = 0 AND is_current != (id = ?)',
-      ['${city.id}', DateTime.now().toUtc().toIso8601String(), '${city.id}'],
+      ['${city.id}', clock.now().toUtc().toIso8601String(), '${city.id}'],
     );
   }
 
@@ -81,7 +82,7 @@ class SavedCitiesDao(final PowerSyncDatabase _powerSync) {
         'WHERE id = ?',
         [
           isHidden ? 1 : 0,
-          DateTime.now().toUtc().toIso8601String(),
+          clock.now().toUtc().toIso8601String(),
           '${city.id}',
         ],
       );

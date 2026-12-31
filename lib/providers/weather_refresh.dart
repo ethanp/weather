@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:clock/clock.dart';
 import 'package:ethan_utils/ethan_utils.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -46,7 +47,7 @@ class WeatherRefresh(final Ref _ref) {
   /// Initial subscriptions fetch on launch. Later triggers refresh the same
   /// queries, including an open detail page, and join any pending requests.
   Future<void> refresh({City? historyCity}) async {
-    if (_ref.read(todayProvider) != DateTime.now().startOfDay) {
+    if (_ref.read(todayProvider) != clock.now().startOfDay) {
       _ref.invalidate(todayProvider);
     }
     final active = [

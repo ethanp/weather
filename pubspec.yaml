@@ -8,6 +8,7 @@ environment:
   sdk: ^3.14.0
 
 dependencies:
+  clock: ^1.1.2
   ethan_sync:
     path: ../ethan_sync
   ethan_ui:

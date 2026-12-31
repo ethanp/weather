@@ -25,7 +25,7 @@ void main() {
     await ETheme.loadAssetsForWidgetTests();
   });
 
-  testWidgets('portfolio ranked by weather score', (tester) async {
+  testWidgetsAtScreenshotMoment('portfolio ranked by weather score', (tester) async {
     await launchScenarioApp(
       tester,
       savedCities: scenarioCities,
@@ -38,7 +38,7 @@ void main() {
     );
   });
 
-  testWidgets('hovering a row highlights its line on the chart', (
+  testWidgetsAtScreenshotMoment('hovering a row highlights its line on the chart', (
     tester,
   ) async {
     await launchScenarioApp(
@@ -60,7 +60,7 @@ void main() {
     );
   });
 
-  testWidgets('first launch with no cities', (tester) async {
+  testWidgetsAtScreenshotMoment('first launch with no cities', (tester) async {
     await launchScenarioApp(
       tester,
       savedCities: const [],
@@ -73,7 +73,7 @@ void main() {
     );
   });
 
-  testWidgets('adding a city by searching its name', (tester) async {
+  testWidgetsAtScreenshotMoment('adding a city by searching its name', (tester) async {
     await launchScenarioApp(
       tester,
       savedCities: scenarioCities.take(2).toList(),
@@ -92,7 +92,7 @@ void main() {
     );
   });
 
-  testWidgets('a city forecast with current conditions', (tester) async {
+  testWidgetsAtScreenshotMoment('a city forecast with current conditions', (tester) async {
     await launchScenarioApp(
       tester,
       savedCities: scenarioCities,
@@ -106,7 +106,7 @@ void main() {
     );
   });
 
-  testWidgets('a city twenty-year temperature history', (tester) async {
+  testWidgetsAtScreenshotMoment('a city twenty-year temperature history', (tester) async {
     await launchScenarioApp(
       tester,
       savedCities: scenarioCities,
