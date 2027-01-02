@@ -11,7 +11,7 @@ import 'package:weather/ui/pages/cities_page.dart';
 import 'scenario_app.dart';
 
 void main() {
-  setUpAll(ETheme.loadAssetsForWidgetTests);
+  setUpAll(ETheme.loadFontsForWidgetTests);
 
   Future<void> launchMacWindow(WidgetTester tester) => launchScenarioApp(
     tester,

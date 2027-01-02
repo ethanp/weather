@@ -19,7 +19,7 @@ import 'package:weather/ui/pages/city_weather_page.dart';
 import 'scenario_app.dart';
 
 void main() {
-  setUpAll(ETheme.loadAssetsForWidgetTests);
+  setUpAll(ETheme.loadFontsForWidgetTests);
 
   testWidgets('refreshes on launch, every two active minutes, and on resume', (
     tester,
